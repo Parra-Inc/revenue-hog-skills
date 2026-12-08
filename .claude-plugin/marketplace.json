@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "RevenueHog's Claude Code marketplace: skills for integrating the SDKs, running paywall experiments and querying revenue over the MCP.",
-    "version": "0.5.0"
+    "version": "0.5.1"
   },
   "plugins": [
     {
       "name": "revenuehog",
       "source": "./",
       "description": "Four skills for RevenueHog: wire the client integration into an app (identify, attribute, signpost events, server-driven paywall SKUs), run paywall SKU A/B experiments from the terminal over a device-flow login, audit an existing app's paywall call sites to move its offer set to the dashboard, and query revenue, subscriptions, attribution, experiments, reviews, and payouts over the read-only MCP.",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "author": {
         "name": "Parra, Inc.",
         "url": "https://github.com/Parra-Inc"

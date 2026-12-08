@@ -297,13 +297,27 @@ Once the package is added:
 
 ## Privacy: manifest, App Store answers, policy
 
-The Swift package ships no privacy manifest of its own, so the app's
-`PrivacyInfo.xcprivacy` and its App Store Connect "App Privacy" answers must
-cover what it sends. Derive the list from what was actually wired, and keep
-the manifest, the App Store answers and the in-app or hosted privacy policy
-saying the same thing. Typical `NSPrivacyCollectedDataTypes` entries, all
-**not used for tracking**; RevenueHog ties them to an install or user ID, so
-the conservative answer is **linked**:
+**The manifest depends on the SDK.**
+
+- **Swift 0.5.4 and later** ships its own `PrivacyInfo.xcprivacy`, declaring
+  every data type in the table below plus its `UserDefaults` use. Xcode
+  merges it into the app's privacy report, so do not copy the SDK's entries
+  into the app's manifest.
+- **Swift before 0.5.4** ships none. Upgrade to 0.5.4 or later. If the app
+  must stay on an older tag, add the table's entries for what it wires, and a
+  `NSPrivacyAccessedAPICategoryUserDefaults` entry with reason `CA92.1`, to
+  the app's own manifest.
+- **React Native** is pure JS and ships no manifest. On iOS, the app's own
+  `PrivacyInfo.xcprivacy` declares what it wires. Required-reason APIs come
+  from the storage library the app passes in, not from the SDK.
+
+**The App Store Connect "App Privacy" answers are always the app's job**,
+whatever the manifest says. Derive them from what was actually wired, and
+keep the answers and the in-app or hosted privacy policy saying the same
+thing. The SDK's manifest lists everything it can collect; the answers
+cover only the features the app uses. All of these are **not used for
+tracking**; RevenueHog ties them to an install or user ID, so the
+conservative answer is **linked**:
 
 | What the app wires | Data type | Usual purpose |
 |---|---|---|
@@ -311,17 +325,19 @@ the conservative answer is **linked**:
 | `configure` (always: the per-install and anonymous IDs) | Device ID (`NSPrivacyCollectedDataTypeDeviceID`) | Analytics |
 | `identify(userId:)` with the app's own account ID | User ID (`NSPrivacyCollectedDataTypeUserID`) | Analytics |
 | `track` events, `setAttributes` with in-app choices | Product Interaction (`NSPrivacyCollectedDataTypeProductInteraction`) | Analytics |
-| `sendFeedback`, churn-survey "Other" text | Other User Content (`NSPrivacyCollectedDataTypeOtherUserContent`) | App Functionality |
-| Apple Ads attribution on | Discuss with the user; at minimum it is attribution data and belongs in the policy | Analytics |
+| `sendFeedback` | Customer Support (`NSPrivacyCollectedDataTypeCustomerSupport`) | App Functionality |
+| Churn survey (answers and "Other" text) | Other User Content (`NSPrivacyCollectedDataTypeOtherUserContent`) | Analytics |
+| Apple Ads attribution on (the Swift default) | Advertising Data (`NSPrivacyCollectedDataTypeAdvertisingData`) | Analytics |
+
+Anything the app passes in `setAttributes` or event properties is the app's
+own data: answer for whatever it is (an email in an attribute is Email
+Address, for example).
 
 Also:
 
 - `NSPrivacyTracking` stays `false` and no ATT prompt is needed: the SDKs
   read no IDFA or advertising ID, do no fingerprinting, and the AdServices
   token is first-party.
-- The SDK uses `UserDefaults`, a required-reason API. If the app's manifest
-  has no `NSPrivacyAccessedAPICategoryUserDefaults` entry yet, add one with
-  reason `CA92.1`.
 - The App Store Connect answers are set in App Store Connect → App Privacy
   (or through the user's own tooling). They are account settings: confirm
   with the user before publishing them. They must be accurate when the
