@@ -1,0 +1,679 @@
+---
+name: revenuehog-integration
+description: 'Wire the RevenueHog client integration into an iOS, React Native or Android app: identify + attribute + signpost events + churn survey + in-app feedback + server-driven paywall SKUs against the live /api/sdk/v1 endpoints, so purchases link to your own user IDs, onboarding steps feed the funnel, and the paywall offer set is dashboard-editable and A/B testable. Also covers the privacy manifest, App Store privacy answers and privacy policy the SDK requires. Keyless: no API key exists; iOS apps authenticate via App Attest. Use when the user says "/revenuehog-integration", "add RevenueHog to this app", "integrate RevenueHog", "wire up RevenueHog attribution", "link purchases to my users", "instrument onboarding steps", "add a churn survey", "add in-app feedback", "make my paywall products server-driven", or has just created an app and wants revenue attribution set up.'
+user_invocable: true
+model: opus
+---
+
+# Wire the RevenueHog integration into an app
+
+RevenueHog needs no SDK for revenue, MRR, churn, the live feed, customers or
+alerts. Those all run server-side from the App Store Connect key, and a new app
+is discovered automatically within hours of appearing in App Store Connect.
+
+The SDK adds what the server cannot know:
+
+- **which of the developer's own users a purchase belongs to.** Without it,
+  customers are anonymous handles derived from Apple's
+  `originalTransactionId` (`customer_8f3c2a`). With it, they carry the real
+  user ID (or a per-install anonymous ID), device, locale and whatever
+  attributes you attach.
+- **every user, not only payers:** one open ping per device per UTC day.
+- optional extras the app opts into: funnel events, a churn survey, in-app
+  feedback, Apple Ads attribution and dashboard-driven paywall products.
+
+The SDK is the source of truth for its own API. Before writing code, read the
+README for the platform you are integrating (`swift/README.md`,
+`react-native/README.md`, `kotlin/README.md`) and `docs/api-contract.md` in
+`Parra-Inc/revenue-hog-sdks` (a local checkout often exists at
+`~/code/parra/revenue-hog-sdks`; otherwise read them on GitHub). The README
+describes `main`; anything under "Unreleased" in `CHANGELOG.md` is not in the
+latest tag. If this skill and the README disagree, the README wins.
+
+## There is no API key
+
+Do not ask the user for a key; none exists. Auth works two ways:
+
+- **Attested (iOS, via the Swift SDK):** the SDK enrolls each install with
+  App Attest. Apple signs a statement that the caller is the genuine app,
+  RevenueHog matches the attested `teamId.bundleId` against the App Store
+  Connect data it already has, and issues the device a private `dt_` token.
+  Fully automatic; nothing to configure in any dashboard. If the server does
+  not know the bundle ID yet (`/attest` answers `404`), the Swift SDK waits
+  24 hours before trying again, so a brand-new app can read unverified for
+  a day.
+- **Unattested (everything else):** requests with no Authorization header are
+  accepted when the `bundleId` maps to exactly one connected RevenueHog app,
+  and the data is labeled **unverified** in the dashboard. This is the mode
+  for React Native, Android, the simulator, and raw HTTP calls. On iOS,
+  including the StoreKit 2 signed transaction (`jws`) in an attribute call
+  upgrades that purchase link to verified even without attestation.
+
+## Before writing code
+
+1. **Find the bundle id** in the project (`PRODUCT_BUNDLE_IDENTIFIER` or
+   an `APP_BUNDLE_ID`-style setting it points at, `app.json` →
+   `expo.ios.bundleIdentifier`, or `applicationId` in Gradle). Every call
+   carries it; it is how RevenueHog scopes writes. The app must already exist
+   in App Store Connect under the org's connected key, otherwise the server
+   drops the writes. A debug bundle id such as `com.example.app.debug`
+   resolves to its nearest connected parent.
+2. **Find the purchase completion path.** StoreKit 2's `Transaction.updates`,
+   `react-native-iap`'s `purchaseUpdatedListener`, Play Billing's
+   `PurchasesUpdatedListener`, or whatever wrapper the app already uses. Do not
+   introduce a purchase library; attach to the one that is there.
+3. **Find where the app creates launch-time objects** (an `AppDelegate`, the
+   `App` init, a dependencies container) and follow that convention for
+   `configure`.
+4. **Read the project's own rules** (CLAUDE.md, AGENTS.md, contribution docs).
+   Some projects forbid third-party SDKs or have privacy or release-note
+   rules; surface a conflict to the user before adding the package.
+5. **Ask which extras the user wants**, if they did not say: the core
+   (configure, entitlement, attribution) is always right, but events, the
+   churn survey, feedback, Apple Ads attribution and server-driven paywall
+   products each change what the app collects and what its privacy answers
+   must say.
+
+## Installing the SDKs
+
+The Swift package installs from the public `Parra-Inc/revenue-hog-sdks`
+GitHub repo and the React Native package from npm. The Android artifact is
+not on Maven Central yet, so it installs from a local checkout.
+
+**Swift (SPM).** The repo root is the package (`Package.swift` lives at the
+top level and points into `swift/`). Pin the latest release tag, not
+`main`, so an app build never changes under it:
+
+```sh
+git ls-remote --tags https://github.com/Parra-Inc/revenue-hog-sdks | tail -3
+```
+
+- Xcode: File → Add Package Dependencies →
+  `https://github.com/Parra-Inc/revenue-hog-sdks`, product `RevenueHog`,
+  "Up to Next Major Version" from the latest tag. In a `Package.swift`:
+
+  ```swift
+  .package(url: "https://github.com/Parra-Inc/revenue-hog-sdks", from: "<latest tag>")
+  // target dependency: .product(name: "RevenueHog", package: "revenue-hog-sdks")
+  ```
+
+- Editing `project.pbxproj` by hand (the usual case for an agent): four
+  additions, following whatever ID pattern the project's existing packages
+  use: an `XCRemoteSwiftPackageReference` with
+  `requirement = { kind = upToNextMajorVersion; minimumVersion = <tag>; }`,
+  an `XCSwiftPackageProductDependency` for the `RevenueHog` product, that
+  product appended to the APP target's `packageProductDependencies` (and a
+  `PBXBuildFile` in its Frameworks phase), and the package reference
+  appended to the project's `packageReferences`.
+- Xcode 27's text project format (`<App>.xcodeproj/project.xcproj`, a
+  JSON-like file instead of `project.pbxproj`): add an entry to the
+  top-level `packages` list and a `package-product-members` entry on the
+  app target:
+
+  ```
+  { "kind": "remote",
+    "repository": "https://github.com/Parra-Inc/revenue-hog-sdks",
+    "version": { "up-to-next-major-version": "<tag>" } }
+
+  { "package": "revenue-hog-sdks", "product-name": "RevenueHog",
+    "build-phase": { "build-phase": "frameworks" } }
+  ```
+
+  Copy the exact shape of a package the file already has, if any.
+- Only the app target links the SDK, never extensions, widgets, or watch
+  targets. Commit the updated `Package.resolved`.
+- Local alternative when a checkout exists: add it as a local package
+  (`.package(path: "../revenue-hog-sdks")`), same product name. Use it only
+  for SDK development, never in a build that ships.
+
+**React Native.** Install from npm:
+
+```sh
+npm install @revenuehog/react-native
+```
+
+To use changes that are on `main` but not released yet, build a local
+checkout instead (`dist/` is not committed) and install it with
+`npm install file:../revenue-hog-sdks/react-native`.
+
+Import as `@revenuehog/react-native`. Works in Expo Go (pure JS).
+
+**Android (Gradle).** Publish to the local Maven repo from the checkout,
+then depend on it:
+
+```sh
+cd ~/code/parra/revenue-hog-sdks/kotlin && ./gradlew :revenuehog-android:publishToMavenLocal
+```
+
+```kotlin
+// settings.gradle.kts / repositories: add mavenLocal()
+implementation("com.revenuehog:revenuehog-android:<latest tag>")
+```
+
+If no checkout exists and cloning is unwanted, fall back to the raw HTTP
+path below: it is the same wire contract.
+
+## Integrating the Swift package (attested path)
+
+Once the package is added:
+
+1. **Configure at launch, but not under tests.** `RevenueHog.configure()`
+   where the app builds its launch-time objects. No arguments are needed.
+   For an app with no accounts, this line plus the entitlement IS the core
+   integration: the SDK handles the anonymous id, enrollment, automatic
+   StoreKit 2 attribution with the signed-transaction JWS (from
+   `Transaction.updates` and current entitlements at launch), the daily
+   open ping, and offline queueing. The purchase code needs no changes
+   beyond step 5.
+
+   The SDK has no test detection. A hosted unit-test bundle launches the
+   app, so an unguarded `configure()` enrolls the simulator and sends opens
+   and events on every test run. Skip it there, using the project's
+   existing test check if it has one:
+
+   ```swift
+   let isUnitTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+   if !isUnitTesting {
+       var options = Options()
+       #if DEBUG
+       options.logLevel = .info
+       #endif
+       RevenueHog.configure(options: options)
+   }
+   ```
+
+   Decide the `Options` with the user rather than leaving defaults
+   unexamined:
+   - `enableAdServicesAttribution` (default `true`) sends the Apple Ads
+     AdServices token once per install. No ATT prompt is needed, but it is
+     attribution data the privacy answers must cover. Turn it off if the
+     user does not want install attribution.
+   - `enableChurnSurveyAutoTrigger` (default `true`) shows the churn survey
+     on the first launch after auto-renew turns off. It shows nothing until
+     a survey is configured in the dashboard, and the dashboard can also
+     turn the automatic trigger off.
+   - `enableAutoAttribution` (default `true`): leave it on unless the app
+     reports purchases itself with `attributePurchase`.
+   - `logLevel`: `.info` or `.debug` in DEBUG helps the first run; the
+     default `.warn` is right for release.
+
+   Wire `identify(userId:)` at login and `reset()` at logout only when the
+   app has accounts (see the anonymous-then-login pattern below).
+2. **Add the App Attest entitlement.** Set
+   `com.apple.developer.devicecheck.appattest-environment` to `production` in
+   the app target's entitlements. Three cases:
+   - `CODE_SIGN_ENTITLEMENTS` already points at a file: add the key there.
+   - No entitlements file: create `<AppName>.entitlements`, set
+     `CODE_SIGN_ENTITLEMENTS` on every configuration of the app target.
+   - Multiple app targets (flavors): repeat per target that links the SDK.
+   Dev-signed builds attest against Apple's sandbox regardless of the value,
+   so `production` is always correct. Do NOT add it to extensions or watch
+   targets. The SDK checks its own binary at `configure()` on a device: a
+   DEBUG build stops on an assertion when the entitlement is missing, and a
+   release build silently runs unverified, which is what the guard below
+   prevents.
+3. **Add the guard build phase** (to app targets that link the SDK only), so
+   deleting the entitlement later becomes a build error instead of silently
+   unverified data:
+
+   ```sh
+   if ! grep -q "com.apple.developer.devicecheck.appattest-environment" "${SRCROOT}/${CODE_SIGN_ENTITLEMENTS:-/dev/null}"; then
+     echo "error: RevenueHog: App Attest entitlement missing. Add the App Attest capability to the app target."
+     exit 1
+   fi
+   ```
+
+   Two details that bite: when the project has
+   `ENABLE_USER_SCRIPT_SANDBOXING = YES` (the modern default), the sandbox
+   blocks the `grep` from reading the entitlements file and the guard trips
+   on a perfectly good project, so declare the file as a script input. And
+   make the phase run on every build instead of being skipped as up to date.
+   In `project.pbxproj`:
+
+   ```
+   inputPaths = ( "$(SRCROOT)/$(CODE_SIGN_ENTITLEMENTS)" );
+   alwaysOutOfDate = 1;
+   ```
+
+   In the Xcode 27 text format, a phase in the target's `build-phases`:
+
+   ```
+   { "kind": "script", "name": "RevenueHog App Attest guard",
+     "input-paths": [ "$(SRCROOT)/$(CODE_SIGN_ENTITLEMENTS)" ],
+     "run-on-every-build": true, "shell": "/bin/sh",
+     "script": "<the script above>" }
+   ```
+
+4. **Keep the SDK behind one app-side type** whenever the app uses more
+   than `configure`: a small `Analytics` (or similar) wrapper that owns
+   the event names as an enum, knows whether RevenueHog is enabled (false
+   under tests), and is the only file that imports `RevenueHog`. The
+   32-name budget is then visible in one place, tests can check the names,
+   and a later SDK change touches one file.
+5. **Pass the install ID as `appAccountToken`** on every StoreKit purchase,
+   so App Store server notifications carry it:
+
+   ```swift
+   var options: Set<Product.PurchaseOption> = []
+   if let token = await RevenueHog.appAccountToken {
+       options.insert(.appAccountToken(token))
+   }
+   let result = try await product.purchase(options: options)
+   ```
+
+   If the app already sends its own `appAccountToken` (an account UUID),
+   keep it: do not overwrite an existing server-side contract. If it sends
+   a locally minted install UUID only, prefer RevenueHog's and keep the
+   old one as the fallback when the SDK is off (tests, before configure).
+   Purchases made through SwiftUI's `PurchaseAction` take the same
+   options set.
+6. **Build once, with the right flags.** Do not use a bare `xcodebuild`:
+
+   ```sh
+   xcodebuild -project <App>.xcodeproj -scheme <App> \
+     -destination "generic/platform=iOS" \
+     -scmProvider system -allowProvisioningUpdates build
+   ```
+
+   `-scmProvider system` resolves packages with the system's git
+   credentials instead of Xcode's own accounts, which matters as soon as
+   any package in the graph is private. `-allowProvisioningUpdates` lets
+   automatic signing register the App Attest capability on the App ID
+   during this build. If the build still fails with a provisioning error
+   under manual signing, tell the user exactly what is needed: enable App
+   Attest on the App ID and regenerate profiles, and offer to do it via the
+   App Store Connect API (`bundleIds` capability endpoints) with the org's
+   existing key (the `asc` CLI can do this). Then run the project's unit
+   tests, so the test guard from step 1 is proven.
+7. **Update the privacy declarations** (next section). An SDK that collects
+   data without matching privacy answers is an App Review rejection risk.
+8. **Commit the integration** once the build is green, unless the project's
+   own instructions or the user say otherwise: an uncommitted entitlement +
+   project edit is easy to lose to a stray `git checkout`. One commit,
+   conventional message, e.g.
+   `feat: add RevenueHog attribution (App Attest, no API key)`. Add a
+   changelog line if the project keeps one and the change is user-facing
+   (feedback, a survey, a policy change).
+
+## Privacy: manifest, App Store answers, policy
+
+The Swift package ships no privacy manifest of its own, so the app's
+`PrivacyInfo.xcprivacy` and its App Store Connect "App Privacy" answers must
+cover what it sends. Derive the list from what was actually wired, and keep
+the manifest, the App Store answers and the in-app or hosted privacy policy
+saying the same thing. Typical `NSPrivacyCollectedDataTypes` entries, all
+**not used for tracking**; RevenueHog ties them to an install or user ID, so
+the conservative answer is **linked**:
+
+| What the app wires | Data type | Usual purpose |
+|---|---|---|
+| `configure` (always: attribution of every purchase) | Purchase History (`NSPrivacyCollectedDataTypePurchaseHistory`) | Analytics |
+| `configure` (always: the per-install and anonymous IDs) | Device ID (`NSPrivacyCollectedDataTypeDeviceID`) | Analytics |
+| `identify(userId:)` with the app's own account ID | User ID (`NSPrivacyCollectedDataTypeUserID`) | Analytics |
+| `track` events, `setAttributes` with in-app choices | Product Interaction (`NSPrivacyCollectedDataTypeProductInteraction`) | Analytics |
+| `sendFeedback`, churn-survey "Other" text | Other User Content (`NSPrivacyCollectedDataTypeOtherUserContent`) | App Functionality |
+| Apple Ads attribution on | Discuss with the user; at minimum it is attribution data and belongs in the policy | Analytics |
+
+Also:
+
+- `NSPrivacyTracking` stays `false` and no ATT prompt is needed: the SDKs
+  read no IDFA or advertising ID, do no fingerprinting, and the AdServices
+  token is first-party.
+- The SDK uses `UserDefaults`, a required-reason API. If the app's manifest
+  has no `NSPrivacyAccessedAPICategoryUserDefaults` entry yet, add one with
+  reason `CA92.1`.
+- The App Store Connect answers are set in App Store Connect → App Privacy
+  (or through the user's own tooling). They are account settings: confirm
+  with the user before publishing them. They must be accurate when the
+  first version that ships the SDK goes to review, so publish them before
+  or with that submission.
+- The privacy policy should name RevenueHog as the service that receives
+  purchase records and, when wired, events and feedback.
+- A feedback form with no reply channel should ask for no contact details
+  and tell people to leave personal details out of the message.
+
+## Optional Swift SDK features
+
+Wire these when the user wants them. Every call below is fire-and-forget or
+returns a result, never throws, and does nothing before `configure`.
+
+**Funnel events (`track`).**
+
+```swift
+RevenueHog.track("paywall_shown", properties: ["source": "settings"])
+```
+
+Names are lowercase snake_case starting with a letter, at most 48
+characters, no `rh_` prefix, at most **32 distinct names per app** (further
+names are dropped server-side). Properties are flat (`String`, `Int`,
+`Double`, `Bool` literals) and at most 2 KB of JSON. Keep names in an
+enum, and add a unit test that checks every name against those rules and
+the count against 32. Good revenue milestones: `paywall_shown` (with a
+`source` or `context`), `feature_gate_hit`, `purchase_started`,
+`purchase_completed`, `purchase_cancelled`, `purchase_failed`,
+`purchase_pending`, `restore` (with a `result`), `onboarding_completed`
+(with how it ended). Track restore and purchase outcomes where the store
+call returns, not in the UI, so every entry point is covered. This is not
+general analytics: no screen views, no per-tap events.
+
+**Onboarding funnel (`onboarding_step`, reserved).** Properties `step`
+(snake_case), `index` (integer 0 to 99) and optional `value` (at most 48
+characters).
+
+- Fire one event when a step is shown.
+- Give each step a **fixed** `index`, not its position in an array, so the
+  funnel stays comparable across builds when steps are added or
+  reordered. A new step gets a new number. Test that indexes are unique.
+- When a step captures a choice, send the final pick as `value` (a short
+  label, never PII or free text), and re-send the event when the user
+  leaves the step with a different pick than the one last sent.
+- On the step that ends onboarding (an offer or paywall step), send how it
+  ended as `value` (`purchased`, `cancelled`, `free`, `restored`).
+- Fire `onboarding_completed` once, when onboarding actually finishes for
+  the first time, not on a replay.
+
+**Profile attributes (`setAttributes`).** A flat `[String: String]` map
+merged into the user's profile. Good candidates are durable app choices
+(selected plan tier, a primary content category, the app's UI language).
+Send only when the values change: persist the last map sent and compare,
+since every call is a request. No PII.
+
+**Churn survey (`presentChurnSurvey`).** Configure the survey first in the
+dashboard (Retention → Churn survey): without it the SDK gets
+`show: false, reason: not_configured` and shows nothing. Then, for the
+app's own "Manage subscription" button, await the survey before opening
+Apple's sheet:
+
+```swift
+Button("Manage subscription") {
+    guard !isOpeningManage else { return }   // the survey is async: block double taps
+    isOpeningManage = true
+    Task {
+        _ = await RevenueHog.presentChurnSurvey(productId: currentProductID)
+        isOpeningManage = false
+        showsManageSubscriptions = true     // .manageSubscriptionsSheet(isPresented:)
+    }
+}
+```
+
+The SDK caps it at once per 90 days per device and applies the dashboard's
+sample rate, so calling it on every tap is fine. It presents a UIKit sheet
+from the key window, so call it while the app is foreground. Labels ship
+localized in the package; the title and options come localized from the
+dashboard.
+
+**In-app feedback (`sendFeedback`).**
+
+```swift
+let result = await RevenueHog.sendFeedback(kind: .bug, message: text)
+switch result {
+case .sent, .queued: showThanks()        // queued delivers later: success to the user
+case .rejected: showRetryError()
+}
+```
+
+Kinds are `.bug`, `.idea`, `.question`, `.praise`; `message` is required
+and at most 5,000 characters (cap the text field), `rating` is 1 to 5.
+The SDK adds OS version, device model, locale and app version to
+`metadata`; say so on the form. Put the form somewhere permanent (Settings),
+not behind a purchase. Read feedback in the dashboard or with the
+RevenueHog MCP's `rh_feedback`.
+
+**Server-driven paywall products (`paywall`, `paywallShown`).** Only worth
+it when the paywall offers more than one product or the user wants to A/B
+test the offer set. Use the `revenuehog-paywall` skill to audit and move an
+existing paywall; the contract is summarized further down.
+
+## Raw HTTP (unattested path: RN, Android, or no package yet)
+
+Write the calls directly. Say plainly in your summary that this data will
+show as **unverified** in the dashboard until the app adopts an attested SDK;
+that is by design, not an error.
+
+All are unauthenticated (send NO Authorization header) and on
+`https://revenuehog.dev/api/sdk/v1`. `docs/api-contract.md` in the SDK repo
+lists every endpoint and field; these are the core ones.
+
+`POST /api/sdk/v1/identify`: upsert a user. Repeat calls merge: `attributes`
+shallow-merge into what is stored, device fields update, last-seen bumps.
+
+```json
+{
+  "appUserId": "user_42",
+  "bundleId": "com.example.app",
+  "platform": "ios",
+  "anonymousAppUserId": "$anon_9f2c…",
+  "osVersion": "26.2",
+  "deviceModel": "iPhone17,2",
+  "locale": "en_US",
+  "attributes": { "plan": "pro" }
+}
+```
+
+`appUserId` and `bundleId` are required. `platform` is `ios` or `android`;
+Android callers must always send it, or the server looks only for App Store
+apps. `anonymousAppUserId` (on the first identify after login) merges the
+anonymous user into the real one. `attributes` must be a flat JSON object
+of at most 8,192 characters serialized.
+
+`POST /api/sdk/v1/attribute`: link a store transaction to that user.
+
+```json
+{
+  "appUserId": "user_42",
+  "bundleId": "com.example.app",
+  "platform": "ios",
+  "originalTransactionId": "2000000123456789",
+  "productId": "com.example.app.pro.monthly",
+  "jws": "<StoreKit 2 signed transaction, when you have it>"
+}
+```
+
+On iOS send StoreKit's `originalID` (the id Apple keeps stable for the whole
+life of a subscription), **not** the per-renewal transaction id, and include
+the signed transaction as `jws` whenever the purchase API exposes it
+(StoreKit 2 `VerificationResult.jwsRepresentation`; react-native-iap 13
+`jwsRepresentationIos`, 14 and later the iOS `purchaseToken`). A valid `jws`
+makes that purchase link verified even from an unattested caller, and its
+signed ids replace the ones in the body. Transactions from Xcode StoreKit
+testing never verify. On Android send the Play purchase token in
+`originalTransactionId`.
+
+`POST /api/sdk/v1/open` with `{ appUserId, bundleId, platform, osVersion,
+deviceModel, locale }` once per device per UTC day makes non-paying users
+show up as customers. Feedback (`/feedback`) and the churn survey
+(`/churn-survey`, `/churn-survey/response`) are in the contract too.
+
+## Signpost events over HTTP
+
+`POST /api/sdk/v1/events` batch-ingests the same signpost events `track`
+sends. Same auth as identify, same base URL. Rules: the name rules above,
+at most 50 events per batch (a 51st rejects the whole batch with `400`),
+flat `properties` at most 2,048 characters serialized (a larger one is
+removed, the event kept), `at` is the client timestamp (epoch ms or ISO
+8601, clamped to between 7 days ago and 5 minutes ahead). Per-event
+problems never fail the batch: dropped events come back in `dropped` and
+over-budget names in `rejectedNames` in the 200 body.
+
+```json
+{
+  "bundleId": "com.example.app",
+  "platform": "ios",
+  "events": [
+    { "name": "paywall_shown", "appUserId": "user_42", "at": 1755798000000,
+      "properties": { "source": "onboarding" } },
+    { "name": "onboarding_step", "appUserId": "user_42", "at": 1755798001000,
+      "properties": { "step": "choose_plan", "index": 3, "value": "annual" } }
+  ]
+}
+```
+
+Use the same `appUserId` you use for identify (the `$anon_` id before
+login), batch client-side (flush at ~20 queued, after ~10 seconds, on
+background and on next launch), and send pre-login events **before** the
+identify that merges the anonymous user, or they land on an orphaned
+anonymous user and split the funnel. The funnel then shows onboarding as a
+stage between downloads and trials with per-step drop-off, and, for users
+the app also identifies and attributes, conversion segmented by each step's
+`value`.
+
+## Server-driven paywall SKUs (optional)
+
+`POST /api/sdk/v1/paywall` answers which products the paywall for an
+entitlement should offer, as an ORDERED SKU list, so the offer set is
+editable (and A/B testable) from the RevenueHog dashboard without an app
+update. The app keeps its own paywall UI; StoreKit stays the price
+authority; `Transaction.currentEntitlements` stays the app's own decision
+about WHETHER to show a paywall. Wire it only when the user asks for
+server-driven or A/B-tested paywall products. In Swift, use
+`await RevenueHog.paywall(for:fallback:)` and `paywall.products()`, which
+implement every rule below.
+
+```json
+{
+  "bundleId": "com.example.app",
+  "platform": "ios",
+  "installId": "<stable per-install UUID>",
+  "appUserId": "$anon_9f2c…",
+  "entitlement": "pro",
+  "environment": "Production"
+}
+```
+
+The response is `{ entitlement, skus: [{ productId, kind }...], ttlSeconds }`
+plus `experimentId`/`variantKey` while an experiment is running. Rules that
+are the contract, not suggestions:
+
+- **Compile in a fallback list at every call site** and render it whenever
+  the response is empty (`skus: []`), errors, or misses a short timeout
+  (~2.5s). The paywall is the money path; this call must never be able to
+  blank it. Never pass an empty fallback.
+- **Render in server order.** `Product.products(for:)` returns products
+  unordered; re-sort the loaded products to the response's SKU order before
+  display. The order is part of what gets A/B tested.
+- **Mint `installId` once per install** and persist it in the strongest
+  storage available: iOS Keychain with `kSecAttrSynchronizable` false and
+  ThisDeviceOnly accessibility (iCloud sync would clone it across devices),
+  `SharedPreferences` on Android, `AsyncStorage` in RN. It exists only so
+  experiment assignment sticks to the device. Raw-HTTP callers that cannot
+  mint one may repeat `appUserId` as `installId` (documented as degraded
+  stickiness).
+- **Cache per entitlement for `ttlSeconds`, serve stale on failure**, and
+  invalidate the cache whenever `appUserId` changes (login/logout) so the
+  next fetch links the new id to the assignment. Fetch when the paywall is
+  about to show, not at launch.
+- **Send `environment`** from StoreKit's `AppTransaction.environment`
+  (`Production` | `Sandbox` | `Xcode`) so TestFlight and dev traffic are
+  kept out of experiment results.
+- Keep attribution on: it is what makes an experiment measurable at all.
+
+When the response carries an `experimentId`, also fire the **impression
+beacon** at the moment the paywall actually appears, after StoreKit product
+loading (`RevenueHog.paywallShown(paywall, rendered:)` in the Swift SDK, or
+raw `POST /api/sdk/v1/paywall/impression` with
+`{ bundleId, installId, experimentId, renderedSkus, platform }`). Fetching
+assigns; impressions expose: without the beacon, an app that prefetches
+config counts exposures for paywalls nobody saw. `renderedSkus` is the list
+of product ids that actually rendered, which lets RevenueHog flag a variant
+whose SKU failed to load as a broken test instead of a losing offer. Fire
+it once per display, best-effort, never blocking.
+
+To QA a specific variant, send `forceVariant: "<key>"` with a
+non-`Production` environment: the named variant comes back marked
+`forced: true` and nothing is recorded server-side. A forced preview must
+not beacon.
+
+## The anonymous-then-login pattern
+
+This is the part worth getting right, because purchases usually happen before
+you know who someone is. The Swift SDK does all of it; raw-HTTP and partial
+integrations must do it themselves.
+
+1. On first launch, generate a UUID, persist it (Keychain / `AsyncStorage` /
+   `SharedPreferences`), and use it as `appUserId`. Prefix it `$anon_` so it
+   reads clearly in the dashboard.
+2. Attribute every verified purchase under that anonymous id as it happens.
+3. When the user logs in, flush pending events, call `identify` with the
+   **real** user id and `anonymousAppUserId`, then re-send `attribute` for
+   the transactions you reported anonymously.
+
+Re-sending is the aliasing mechanism for purchases: one transaction belongs
+to one user per organization, so re-POSTing the same `originalTransactionId`
+under a different `appUserId` **moves** it, and the customer's history
+re-points automatically. There is no separate alias endpoint.
+
+On logout, drop the stored id and generate a fresh anonymous one. Keep the
+install ID: it is per install, not per user.
+
+## Rules the integration must follow
+
+- **Never let a failure reach the user.** These are telemetry writes. Wrap them
+  so a network error, a 4xx or a timeout is swallowed and logged, never thrown
+  into a purchase flow. A purchase must succeed even when RevenueHog is down.
+  Never make a purchase or restore wait on a RevenueHog call that could
+  hang; the SDK's `appAccountToken` read is local and fast.
+- **Retry with backoff and queue offline.** A dropped attribution is a customer
+  who stays anonymous forever, because nothing re-sends it later. Never let
+  queued events evict a queued attribution.
+- **Respect the rate limits.** Attested: 240 requests per minute per
+  organization, across its devices. Unattested: 30 per minute per client IP
+  and bundle ID. Over a limit, the response is `429` with a `retry-after`
+  header in seconds: honour it. Don't call `identify` or `setAttributes` on
+  every screen; call them at launch, at login, and when values actually
+  change.
+- **Send nothing sensitive.** User id, bundle id, OS version, device model,
+  locale, and attributes the developer explicitly passes. No IDFA, no
+  fingerprinting, no receipt payloads, no email or name in attributes or
+  event properties. If you are tempted to add a field, don't.
+- **Don't block launch on it.** `configure` returns immediately; fire raw
+  identify calls off the main thread or after first paint.
+- **Nothing under tests.** No enrollment, opens or events from unit-test
+  runs (see step 1 of the Swift integration).
+
+## Errors
+
+| Status | Meaning | What the client should do |
+|---|---|---|
+| `400` | Malformed JSON, or a missing or invalid field | Fix the payload. Do not retry as-is. |
+| `401` | Invalid device token | SDK-only: clear the token, re-enroll once, then run unattested for the session. Raw HTTP never sees this. |
+| `429` | Rate limited | Back off for `retry-after` seconds, then retry or queue. |
+| `5xx` | Server error | Back off, then queue. |
+| `2xx` | Accepted | Nothing. (Unresolvable bundle ids are accepted and dropped, so a wrong bundle id LOOKS like success: verify in the dashboard.) |
+
+## Verify it worked
+
+Binary first: confirm the signed product actually carries the entitlement
+(catches a wrong target or a config that never applied). Check the archive
+that ships, not only a debug build:
+
+```sh
+codesign -d --entitlements - <path-to-built>.app | grep -A2 appattest
+codesign -d --entitlements - <App>.xcarchive/Products/Applications/<App>.app | grep -A2 appattest
+# expect: com.apple.developer.devicecheck.appattest-environment -> production
+```
+
+Then run a DEBUG build on a physical device with `logLevel: .debug` and
+watch for `[revenuehog]` lines: enrollment, the open ping, any event batch.
+A request that succeeds logs nothing, so silence after enrollment is good.
+The simulator always runs unattested.
+
+Then have the user open the RevenueHog dashboard → Customers (or query it
+with the RevenueHog MCP, `rh_query`). A customer that came through
+attribution shows their real user id (or the anonymous id) and reads
+`sdk identify` as its attribution source, instead of an anonymous
+`customer_…` handle reading `organic / app store`. Attested SDK traffic
+carries a VERIFIED badge (the Settings → SDK devices card lists the
+enrollment); quarantined traffic reads UNVERIFIED: expected on simulator and
+for raw-HTTP integrations, and for up to a day on a brand-new app. Sandbox
+and TestFlight purchases are hidden unless sandbox data is enabled in the
+dashboard settings. If the customer still says organic, the
+`originalTransactionId` sent almost certainly wasn't the original one. If
+nothing appears at all, the `bundleId` doesn't match any app in the org:
+check it character by character.
+
+## Summarize for the user
+
+End with what was wired, what was deliberately left off (and why), the
+privacy answers that changed and whether they are published, any dashboard
+setup still needed (a churn survey to configure, a paywall to define), and
+that customers read unverified on the simulator by design.

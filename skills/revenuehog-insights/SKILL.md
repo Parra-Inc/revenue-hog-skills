@@ -1,0 +1,360 @@
+---
+name: revenuehog-insights
+description: 'Answer revenue, subscription, attribution, experiment, review, feedback, and payout questions by querying the RevenueHog MCP, a semantic layer scoped to one organization, and mint the server-to-server API keys that forward app feedback into RevenueHog. Use when the user says "/revenuehog-insights", "how is my revenue doing", "how is my MRR doing", "which app has the best ROAS", "is my paywall test a winner", "why did revenue drop", "what are users saying in reviews", "what feedback have we gotten", "show me the bug reports", "what are people asking for", "any feature requests", "when is my next Apple payment", "create a RevenueHog API key", "send my feedback forms to RevenueHog", "get a feedback ingest key", or asks any analytics question about their apps revenue, subscriptions, trials, churn, ad spend, ratings, reviews, feedback, or Apple payouts.'
+user_invocable: true
+model: opus
+---
+
+# Read your RevenueHog data over the MCP
+
+RevenueHog exposes a read-only MCP that answers questions about an
+organization's App Store business: revenue, subscriptions, attribution,
+paywall experiments, reviews, and Apple payouts. This skill teaches an
+assistant to use it well: pick the smallest query that answers the question,
+state the window, and never assert a number without knowing how fresh it is.
+
+The analytics tools are READ-ONLY and scoped to exactly one organization. They
+cannot change anything, and can only see the apps connected to the org the
+caller is signed in to. All money figures are USD. The one write surface is API
+key management (`rh_create_api_key`): it mints a feedback ingest credential for
+the caller's own org, and is covered under "Managing feedback API keys" below.
+
+## Endpoint and auth
+
+The server lives at `https://revenuehog.dev/api/mcp` (streamable HTTP, stateless
+JSON mode). Two ways to connect, and both bind to one organization:
+
+- **OAuth 2.1** with dynamic client registration and PKCE, for claude.ai,
+  Claude Desktop, Cursor, and VS Code. Adding the connector opens a RevenueHog
+  approval page tied to your login and binds the token to your active
+  organization.
+- **Personal access token** for Claude Code, Codex, CI, and any headless
+  client. Create one at the RevenueHog dashboard under Settings, then MCP
+  tokens. It is shaped `rh_mcp_...` and is sent as the header
+  `Authorization: Bearer rh_mcp_...`.
+
+If tools are not available, the connector is not attached yet: tell the user to
+add it (OAuth) or set the bearer token (headless), and stop there. Do not invent
+numbers.
+
+## The tools
+
+The six analytics tools are read-only; the two API-key tools manage feedback
+ingest credentials (see "Managing feedback API keys").
+
+1. **`rh_query`** is the workhorse. It runs a composable query over a curated
+   metric grid: pick `measures[]`, optionally one `dimension` to break the
+   result down by, a `timeRange` or explicit `from`/`to`, `filters[]`,
+   `compareTo: "prior_period"`, `orderBy`, and `limit`. It returns rows of USD,
+   count, or rate values. Reach for this first for anything countable.
+2. **`rh_reviews`** browses or full-text searches App Store reviews, filtered by
+   `app`, `rating`, `territory`, `query`, and `hasResponse`, keyset paginated,
+   and returns a rating trend alongside the matches.
+3. **`rh_feedback`** browses or full-text searches in-app user feedback (bug
+   reports, ideas, questions, praise) that arrived from the RevenueHog SDK, the
+   feedback API, or manual entry, filtered by `app`, `kind`, `status`, `rating`,
+   `platform`, `query`, and `unread`, keyset paginated. Each row carries the
+   linked customer (handle, plan, lifetime value) when the write identified one,
+   and the result includes a summary block with the unread, total, and per-kind
+   counts. Test feedback is hidden unless `includeTest` is set. This is the read
+   side of the feedback that `rh_create_api_key` sends in.
+4. **`rh_experiment_results`** lists paywall A/B experiments, or returns one
+   experiment's per-variant results with lift and a Wilson-interval
+   significance verdict.
+5. **`rh_payouts`** lists Apple fiscal periods with their expected payment dates
+   and amounts, plus per-app payout lines.
+6. **`rh_meta`** describes the layer itself. Topic `schema` returns the live
+   measure and dimension catalog, `glossary` returns the metric formulas, and
+   `freshness` returns the last-synced date per pipeline. Call `rh_meta schema`
+   whenever you are unsure a measure or dimension exists rather than guessing.
+7. **`rh_create_api_key`** (write) mints a server-to-server feedback ingest key
+   for the caller's org and returns the plaintext secret once.
+8. **`rh_list_api_keys`** (read) lists the org's feedback ingest keys, newest
+   first, without secrets.
+9. **`rh_churn_reasons`** (read) says why subscribers left over a window, with
+   the prior period: voluntary vs involuntary, answered share, reason bars and
+   sources (survey, Google Play, Stripe, App Store expiration intent).
+   `groupBy` splits it by `app`, `platform` or `source`.
+10. **`rh_churn_other`** (read) lists free-text "Other" answers, newest first,
+    with search, a platform filter and `uncategorizedOnly`.
+11. **`rh_churn_survey`** (read) returns an app's churn survey config.
+12. **`rh_churn_survey_upsert`** (write) edits it: options (permanent keys,
+    removing one archives it), Other, shuffle, trigger, sample rate,
+    translations and store-reason mappings.
+13. **`rh_churn_other_categorize`** (write) assigns Other answers to a category
+    in bulk. Only when the user asks; never on your own.
+14. **`rh_discover_apps`** (write, owner/admin) checks App Store Connect for
+    apps the org does not have yet and imports them, exactly like the mobile
+    "Check now" button. Rate limited to once a minute per org.
+15. **`rh_connect_app`** (write, owner/admin) connects one app by `bundleId`,
+    for example right after `asc web apps create`. Idempotent: an app already
+    connected comes back with `isNew: false`. Errors if App Store Connect
+    credentials are missing or the bundle id is not in App Store Connect yet.
+    Only when the user asks to connect or discover apps.
+
+## Managing feedback API keys
+
+RevenueHog can collect feedback from any of your apps. An app using the
+RevenueHog SDK needs no key (iOS authenticates via App Attest), but an app that
+forwards feedback from its own backend, a web feedback form, or a shared server
+authenticates with a server-to-server API key shaped `rh_live_…` (or `rh_test_…`
+for test writes), sent as `Authorization: Bearer rh_live_…` to the feedback API.
+
+- **`rh_create_api_key`** mints one. Arguments: `name` (required label),
+  `mode` (`live` default, or `test`), `appId` (optional), and `scopes`
+  (default `["feedback:write"]`; add `"churn:write"` for a backend that posts
+  churn survey answers to `/api/v1/churn/responses`). Omit `appId` for
+  an **org-wide key**, which resolves the target app per write from the posted
+  bundle id, so a single key can serve every app in the org. That org-wide key
+  is the right choice for "route all my apps' feedback forms into RevenueHog".
+  Pass an `appId` only to bind a key to one app.
+- The secret comes back under `secret` and is shown **exactly once**. Surface it
+  to the user verbatim, tell them to store it now, and never claim you can fetch
+  it again. Only the key's 16-char prefix is retained afterward.
+- **`rh_list_api_keys`** shows what already exists (prefix, mode, appId, scopes,
+  created / last-used / revoked times). Check it before minting a duplicate. To
+  revoke a key, use the dashboard at Settings, then Connections; the MCP does
+  not revoke.
+
+```json
+rh_create_api_key {
+  "name": "Feedback forwarder (all apps)",
+  "mode": "live"
+}
+```
+
+```json
+rh_list_api_keys {}
+```
+
+## The rh_query semantic layer
+
+Think of `rh_query` as one grid: measures crossed with an optional dimension,
+sliced to a window, narrowed by filters, and optionally compared to the prior
+period. The composition is always the same:
+
+- **`measures`** (required): one or more of the 31 measures below. Everything
+  returned is a measure value.
+- **`dimension`** (optional): one field to break the measures down by. Omit it
+  for a single total row; include it for one row per value (per app, per
+  country, per campaign). Only one dimension per query.
+- **`timeRange`**: one of `7d`, `30d`, `90d`, `mtd`, `qtd`, `ytd`, `all`. Or
+  give explicit `from` and `to` dates. Always know which window you asked for,
+  because you must report it.
+- **`filters`**: narrow the rows, for example to one app or one country. Each
+  clause is `{ "field": <dimension>, "op": "eq" | "ne" | "in" | "gte" | "lte" |
+  "contains", "value": <string, number, or array for "in"> }`; clauses are
+  ANDed. Filtering on `app` also scopes every measure to those apps.
+- **`compareTo: "prior_period"`**: adds the previous equal-length window and the
+  delta, which is what answers "is it up or down" and "why did it change".
+- **`orderBy`** and **`limit`**: rank and cap a broken-down result, with
+  `"orderBy": { "measure": "proceeds", "dir": "desc" }`. This is how you get
+  "top 5 apps by proceeds" without pulling every row.
+
+Prefer the smallest query that answers the question. A total needs no
+dimension. A ranking needs `orderBy` plus a small `limit`. A trend or a "why"
+question needs `compareTo: "prior_period"`. Do not fetch every measure "just in
+case": name only the ones the question is about.
+
+## Worked recipes
+
+Concrete calls you can adapt. Names of apps, countries, and campaigns are
+placeholders; run `rh_meta schema` if you need the exact filter vocabulary.
+
+**How is my MRR doing?** Totals for the recurring-revenue measures over the last
+30 days, compared to the prior 30, no breakdown:
+
+```json
+rh_query {
+  "measures": ["mrr", "arr", "activeSubs", "churnRate"],
+  "timeRange": "30d",
+  "compareTo": "prior_period"
+}
+```
+
+**Which app has the best ROAS?** Break down by app, rank descending, cap the
+list. Pull the inputs alongside so you can explain the ranking:
+
+```json
+rh_query {
+  "measures": ["roas", "adSpend", "proceeds"],
+  "dimension": "app",
+  "timeRange": "90d",
+  "orderBy": { "measure": "roas", "dir": "desc" },
+  "limit": 10
+}
+```
+
+**Why did revenue drop?** Ask for proceeds against the prior period, broken down
+by the axis you suspect, so the biggest negative delta names the culprit. Start
+by app, then repeat proceeds alone with `dimension: "country"` or `"product"` to
+localize it (refunds and proceeds split by country and product; `churnedMrr`
+splits by app only):
+
+```json
+rh_query {
+  "measures": ["proceeds", "refunds", "churnedMrr"],
+  "dimension": "app",
+  "timeRange": "30d",
+  "compareTo": "prior_period",
+  "orderBy": { "measure": "proceeds", "dir": "asc" },
+  "limit": 10
+}
+```
+
+**How is the trial funnel converting?** Trials, conversion, and the churn that
+follows, quarter to date, broken down by app (these measures split by app only):
+
+```json
+rh_query {
+  "measures": ["trials", "trialConversion", "newCustomers", "churnRate"],
+  "dimension": "app",
+  "timeRange": "qtd"
+}
+```
+
+**Which acquisition source pays back?** Attribution measures broken down by
+campaign, filtered to one app, ranked by the lowest CAC:
+
+```json
+rh_query {
+  "measures": ["adSpend", "installs", "cac", "roas", "blendedRoas", "payback"],
+  "dimension": "campaign",
+  "timeRange": "90d",
+  "filters": [{ "field": "app", "op": "eq", "value": "com.example.app" }],
+  "orderBy": { "measure": "cac", "dir": "asc" },
+  "limit": 15
+}
+```
+
+**Is revenue concentrated in one country?** Proceeds, spend and units broken
+down by country, top markets first:
+
+```json
+rh_query {
+  "measures": ["proceeds", "gross", "units"],
+  "dimension": "country",
+  "timeRange": "ytd",
+  "orderBy": { "measure": "proceeds", "dir": "desc" },
+  "limit": 10
+}
+```
+
+**What are users saying in reviews?** Search the review text, filter to low
+ratings, and read the rating trend the tool returns:
+
+```json
+rh_reviews {
+  "app": "com.example.app",
+  "rating": 1,
+  "query": "crash",
+  "hasResponse": false
+}
+```
+
+**What feedback have users sent in?** Browse the in-app feedback inbox. Filter by
+kind to read just the bug reports (or `"idea"` for feature requests), narrow to
+one app, and search the message text. The `summary` block returns the unread and
+per-kind counts:
+
+```json
+rh_feedback {
+  "app": "com.example.app",
+  "kind": "bug",
+  "status": "open",
+  "query": "sync"
+}
+```
+
+**Is my paywall test a winner?** List the experiments first, then pull one
+experiment's per-variant results, which carry lift and a significance verdict:
+
+```json
+rh_experiment_results {}
+rh_experiment_results { "experimentId": "exp_annual_default" }
+```
+
+**When is my next Apple payment?** Fiscal periods with expected payment dates
+and amounts, with per-app lines:
+
+```json
+rh_payouts {}
+```
+
+**What measures even exist here?** When the question uses a metric you are not
+sure the layer has, or you need a formula:
+
+```json
+rh_meta { "topic": "schema" }
+rh_meta { "topic": "glossary" }
+rh_meta { "topic": "freshness" }
+```
+
+## Measure vocabulary (31)
+
+Revenue and volume: `proceeds` (your take after Apple's cut), `gross` (customer
+spend before the cut), `units`, `refunds`. Subscriptions: `mrr`, `arr`,
+`activeSubs`, `trials`, `newMrr`, `churnedMrr`, `churnRate`, `renewalRate`,
+`trialConversion`. Per-user economics: `arpu`, `arppu`, `newCustomers`.
+Store performance: `impressions`, `pageViews`, `downloads`, `redownloads`,
+`sessions`, `deletions`, `crashes`, `avgRating`. Paid acquisition: `adSpend`,
+`adImpressions`, `adTaps`, `installs`, `roas`, `blendedRoas`, `cac`,
+`blendedCac`, `payback`. `roas`, `cac` and `payback` count only ad-attributed
+proceeds and customers; the blended pair divides by everything, organic
+included.
+
+If you need the exact definition of any of these (for example how `roas` or
+`payback` is computed), read it from `rh_meta glossary` rather than assuming.
+
+## Dimension vocabulary
+
+Not every measure splits every way. What each measure supports:
+
+- `app`: every measure.
+- `country` and `product`: the revenue measures only (`proceeds`, `gross`,
+  `units`, `refunds`).
+- `campaign`: the paid acquisition measures only (`adSpend`, `adImpressions`,
+  `adTaps`, `installs`, `roas`, `blendedRoas`, `cac`, `blendedCac`, `payback`).
+- `date`: a time series instead of a single total, for measures that support
+  series (bucket size from `granularity`: `day`, `week` or `month`; week and
+  month rows are labeled by the bucket's first day). `arr`,
+  `arpu`, `arppu`, `newMrr`, `churnedMrr`, `churnRate`, `renewalRate`,
+  `trialConversion`, `avgRating`, `adImpressions`, `adTaps`, `roas`, `cac` and
+  `payback` have no series.
+
+Asking for an unsupported split returns an error naming the allowed
+dimensions, so split the query when measures disagree. `rh_meta schema` lists
+`dimensions` and `supportsSeries` per measure; check it when unsure. Use `app`
+first when a portfolio question does not say which app.
+
+## Guardrails
+
+- **Check freshness before asserting a number.** Call `rh_meta freshness` and,
+  if a figure could be stale (App Store proceeds and payouts lag; ad data and
+  reviews sync on their own cadence), say so. A confident wrong number is worse
+  than a caveated right one.
+- **Always state the window and the currency.** Every answer names the window it
+  covers ("last 30 days", "quarter to date") and notes that money is USD. A bare
+  number with no window is not an answer.
+- **Analytics is read-only; only API-key creation writes.** The analytics tools
+  cannot change anything, and you only see the connected organization's apps. If
+  a user asks for a different org's data, they switch orgs at the connector, not
+  ask you. The writes are `rh_create_api_key`, which mints an ingest key for
+  the caller's own org (treat the secret it returns as shown-once), and the
+  churn survey writes `rh_churn_survey_upsert` and `rh_churn_other_categorize`,
+  which change settings only when the user asks for it.
+- **Prefer the smallest query.** One total row beats a full breakdown; a ranked
+  `limit` beats pulling every row; name only the measures the question needs.
+  Add `compareTo: "prior_period"` only when the question is about change.
+- **Use a specialist only when the grid cannot express it.** `rh_query` answers
+  anything countable. Go to `rh_reviews` for App Store review text and rating
+  trend, `rh_feedback` for in-app feedback (bug reports, ideas, questions,
+  praise) and its unread and per-kind counts, `rh_experiment_results` for
+  per-variant lift and significance, and `rh_payouts` for Apple fiscal periods
+  and payment dates. Reviews and feedback are two different sources: reviews are
+  public App Store ratings, feedback is what users sent from inside the app. Do
+  not reach for a specialist for a number `rh_query` already returns.
+- **When a measure or dimension is uncertain, call `rh_meta schema` first.** It
+  is the live catalog; guessing a field name wastes a round trip.
+- **Copy style:** sentence case, acronyms uppercase (MRR, ARR, ARPU, ARPPU,
+  ROAS, CAC, API, URL, ID), and no em dashes anywhere.

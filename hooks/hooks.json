@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/detect-unattributed-purchases.sh\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

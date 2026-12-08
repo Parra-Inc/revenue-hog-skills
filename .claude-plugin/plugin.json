@@ -1,0 +1,33 @@
+{
+  "name": "revenuehog",
+  "version": "0.5.0",
+  "description": "Four skills for RevenueHog: wire the client integration into an app (identify, attribute, signpost events, server-driven paywall SKUs), run paywall SKU A/B experiments from the terminal over a device-flow login, audit an existing app's paywall call sites to move its offer set to the dashboard, and query revenue, subscriptions, attribution, experiments, reviews, and payouts over the read-only MCP.",
+  "author": {
+    "name": "Parra, Inc.",
+    "url": "https://github.com/Parra-Inc"
+  },
+  "homepage": "https://docs.revenuehog.dev/ai/claude-code",
+  "repository": "https://github.com/Parra-Inc/revenue-hog-skills",
+  "license": "MIT",
+  "mcpServers": {
+    "revenuehog": {
+      "type": "http",
+      "url": "https://revenuehog.dev/api/mcp"
+    }
+  },
+  "keywords": [
+    "revenuehog",
+    "attribution",
+    "paywall",
+    "experiments",
+    "ab-testing",
+    "storekit",
+    "app-attest",
+    "ios",
+    "react-native",
+    "android",
+    "mcp",
+    "analytics",
+    "insights"
+  ]
+}
