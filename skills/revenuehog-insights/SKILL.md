@@ -1,6 +1,6 @@
 ---
 name: revenuehog-insights
-description: 'Answer revenue, subscription, attribution, experiment, review, feedback, and payout questions by querying the RevenueHog MCP, a semantic layer scoped to one organization, and mint the server-to-server API keys that forward app feedback into RevenueHog. Use when the user says "/revenuehog-insights", "how is my revenue doing", "how is my MRR doing", "which app has the best ROAS", "is my paywall test a winner", "why did revenue drop", "what are users saying in reviews", "what feedback have we gotten", "show me the bug reports", "what are people asking for", "any feature requests", "when is my next Apple payment", "create a RevenueHog API key", "send my feedback forms to RevenueHog", "get a feedback ingest key", or asks any analytics question about their apps revenue, subscriptions, trials, churn, ad spend, ratings, reviews, feedback, or Apple payouts.'
+description: 'Answer revenue, subscription, user and usage, attribution, experiment, review, feedback, and payout questions by querying the RevenueHog MCP, a semantic layer scoped to one organization, and mint the server-to-server API keys that forward app feedback into RevenueHog. Use when the user says "/revenuehog-insights", "how is my revenue doing", "how is my MRR doing", "how many users do I have", "what is my DAU", "how many active users", "is usage growing", "how is onboarding converting", "which app has the best ROAS", "is my paywall test a winner", "why did revenue drop", "what are users saying in reviews", "what feedback have we gotten", "show me the bug reports", "what are people asking for", "any feature requests", "when is my next Apple payment", "create a RevenueHog API key", "send my feedback forms to RevenueHog", "get a feedback ingest key", or asks any analytics question about their apps revenue, subscriptions, trials, churn, users, active users (DAU, WAU, MAU), onboarding, ad spend, ratings, reviews, feedback, or Apple payouts.'
 user_invocable: true
 model: opus
 ---
@@ -8,8 +8,8 @@ model: opus
 # Read your RevenueHog data over the MCP
 
 RevenueHog exposes a read-only MCP that answers questions about an
-organization's App Store business: revenue, subscriptions, attribution,
-paywall experiments, reviews, and Apple payouts. This skill teaches an
+organization's app business: revenue, subscriptions, users and usage,
+attribution, paywall experiments, reviews, and Apple payouts. This skill teaches an
 assistant to use it well: pick the smallest query that answers the question,
 state the window, and never assert a number without knowing how fresh it is.
 
@@ -39,8 +39,8 @@ numbers.
 
 ## The tools
 
-The six analytics tools are read-only; the two API-key tools manage feedback
-ingest credentials (see "Managing feedback API keys").
+Most tools are read-only; each write is marked. The server's own tool list is
+the authority: it can carry tools this page does not describe yet.
 
 1. **`rh_query`** is the workhorse. It runs a composable query over a curated
    metric grid: pick `measures[]`, optionally one `dimension` to break the
@@ -91,6 +91,17 @@ ingest credentials (see "Managing feedback API keys").
     connected comes back with `isNew: false`. Errors if App Store Connect
     credentials are missing or the bundle id is not in App Store Connect yet.
     Only when the user asks to connect or discover apps.
+16. **`rh_funnel`** (read) returns the acquisition funnel: store stages
+    (impressions, page views, downloads), trials and paid conversions, plus
+    the onboarding stage broken into its steps with distinct users and
+    step-to-step conversion. `splitBy` takes a user property key and splits
+    every onboarding step by its values, which answers "which onboarding
+    answer converts best". Arguments: `app`, `days` (1 to 365, default 30),
+    `splitBy`, `includeHidden`. Onboarding counts SDK-instrumented users only
+    and is null when no app sends `onboarding_step` events.
+17. **`rh_user_properties`** (read) lists, per app, every user property key
+    the SDK has set, its type, when it was first and last seen, and sample
+    values. Call it to find a key for `rh_funnel`'s `splitBy`.
 
 ## Managing feedback API keys
 
@@ -133,8 +144,8 @@ Think of `rh_query` as one grid: measures crossed with an optional dimension,
 sliced to a window, narrowed by filters, and optionally compared to the prior
 period. The composition is always the same:
 
-- **`measures`** (required): one or more of the 31 measures below. Everything
-  returned is a measure value.
+- **`measures`** (required): one or more measure ids from the vocabulary below
+  (`rh_meta schema` is the live list). Everything returned is a measure value.
 - **`dimension`** (optional): one field to break the measures down by. Omit it
   for a single total row; include it for one row per value (per app, per
   country, per campaign). Only one dimension per query.
@@ -227,6 +238,77 @@ rh_query {
 }
 ```
 
+**How many people use my app?** Total users, new users and monthly actives,
+one row per app. `users` is everyone who has ever opened the app; `mau` is who
+opened it in the last 30 days:
+
+```json
+rh_query {
+  "measures": ["users", "newUsers", "mau"],
+  "dimension": "app",
+  "timeRange": "30d",
+  "orderBy": { "measure": "mau", "dir": "desc" }
+}
+```
+
+**What are my DAU and MAU, and how sticky is the app?** Ask for both and divide:
+stickiness is `dau / mau` (0.2 means a monthly user shows up about 6 days in
+30). `dau` here is the average over the window's complete days:
+
+```json
+rh_query {
+  "measures": ["dau", "wau", "mau"],
+  "timeRange": "30d",
+  "filters": [{ "field": "app", "op": "eq", "value": "com.example.app" }]
+}
+```
+
+**Is usage growing?** Distinct active users per week. Weeks start on Monday, and
+the first and last buckets are partial weeks when the window cuts them, so
+compare full weeks only. For a single up-or-down number, drop the dimension and
+add `compareTo: "prior_period"`:
+
+```json
+rh_query {
+  "measures": ["activeUsers"],
+  "dimension": "date",
+  "granularity": "week",
+  "timeRange": "90d"
+}
+```
+
+**iOS versus Android users?** Split by platform. For a rollout question, use
+`"dimension": "version"` instead (versions are reported by SDK 0.6.0 and later;
+older opens show as `unknown`):
+
+```json
+rh_query {
+  "measures": ["activeUsers", "newUsers"],
+  "dimension": "platform",
+  "timeRange": "30d"
+}
+```
+
+**How many of those are testers?** User measures leave sandbox users
+(TestFlight, debug builds, simulators) out. Group by `environment` to see both
+sides, or filter to include them:
+
+```json
+rh_query {
+  "measures": ["users", "mau"],
+  "dimension": "environment"
+}
+```
+
+**Where do people drop out of onboarding?** The funnel tool, not `rh_query`.
+Add `splitBy` with a key from `rh_user_properties` to compare answers:
+
+```json
+rh_funnel { "app": "com.example.app", "days": 30 }
+rh_user_properties { "app": "com.example.app" }
+rh_funnel { "app": "com.example.app", "splitBy": "goal" }
+```
+
 **Is revenue concentrated in one country?** Proceeds, spend and units broken
 down by country, top markets first:
 
@@ -290,7 +372,7 @@ rh_meta { "topic": "glossary" }
 rh_meta { "topic": "freshness" }
 ```
 
-## Measure vocabulary (31)
+## Measure vocabulary
 
 Revenue and volume: `proceeds` (your take after Apple's cut), `gross` (customer
 spend before the cut), `units`, `refunds`. Subscriptions: `mrr`, `arr`,
@@ -301,7 +383,16 @@ Store performance: `impressions`, `pageViews`, `downloads`, `redownloads`,
 `adImpressions`, `adTaps`, `installs`, `roas`, `blendedRoas`, `cac`,
 `blendedCac`, `payback`. `roas`, `cac` and `payback` count only ad-attributed
 proceeds and customers; the blended pair divides by everything, organic
-included.
+included. Users and usage (from the RevenueHog SDK): `users` (everyone who has
+opened the app), `newUsers` (first opens in the window), `activeUsers`
+(distinct users who opened it in the window), `dau`, `wau`, `mau`.
+
+This list is a guide, not the catalog: `rh_meta schema` returns every measure
+the server has today, including any added since this page was written.
+
+A **user** is anyone who opened the app; a **customer** is a user who paid.
+`newUsers` counts first opens, `newCustomers` counts subscription starts. Do
+not swap them.
 
 If you need the exact definition of any of these (for example how `roas` or
 `payback` is computed), read it from `rh_meta glossary` rather than assuming.
@@ -311,6 +402,12 @@ If you need the exact definition of any of these (for example how `roas` or
 Not every measure splits every way. What each measure supports:
 
 - `app`: every measure.
+- `platform` (`ios`, `android`, `web`): the revenue measures, the
+  subscription levels (`mrr`, `arr`, `activeSubs`, `trials`, `arpu`, `arppu`),
+  `newCustomers`, `renewalRate`, and every user measure. It also works as a
+  filter on those.
+- `environment` (`production`, `sandbox`): the user measures only.
+- `version`: `users`, `newUsers` and `activeUsers` only.
 - `country` and `product`: the revenue measures only (`proceeds`, `gross`,
   `units`, `refunds`).
 - `campaign`: the paid acquisition measures only (`adSpend`, `adImpressions`,
@@ -320,7 +417,7 @@ Not every measure splits every way. What each measure supports:
   month rows are labeled by the bucket's first day). `arr`,
   `arpu`, `arppu`, `newMrr`, `churnedMrr`, `churnRate`, `renewalRate`,
   `trialConversion`, `avgRating`, `adImpressions`, `adTaps`, `roas`, `cac` and
-  `payback` have no series.
+  `payback` have no series. All six user measures have one.
 
 Asking for an unsupported split returns an error naming the allowed
 dimensions, so split the query when measures disagree. `rh_meta schema` lists
@@ -333,6 +430,18 @@ first when a portfolio question does not say which app.
   if a figure could be stale (App Store proceeds and payouts lag; ad data and
   reviews sync on their own cadence), say so. A confident wrong number is worse
   than a caveated right one.
+- **User numbers come from the SDK, and say so.** `users`, `newUsers`,
+  `activeUsers`, `dau`, `wau` and `mau` count only people on builds that ship
+  the RevenueHog SDK, on UTC days. Pass on the `notes` the query returns. In
+  particular: a null is "not tracked", never zero (an app without the SDK, or
+  days before active-day history began); sandbox users are excluded unless you
+  filter or group by `environment`; `dau` is an average over complete days,
+  while `wau` and `mau` are rolling 7 and 30 day counts as of the window's last
+  day; and org totals add apps up, so one person in two apps counts twice.
+  `rh_meta freshness` reports how many apps are instrumented and the date
+  active-day history starts. Do not treat these as the same population as the App Store
+  measures: `sessions` covers only people who opted in to share analytics with
+  Apple, and `downloads` counts installs, not people.
 - **Always state the window and the currency.** Every answer names the window it
   covers ("last 30 days", "quarter to date") and notes that money is USD. A bare
   number with no window is not an answer.

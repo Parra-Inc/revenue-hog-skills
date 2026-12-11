@@ -9,7 +9,7 @@ SessionStart hook.
 | `revenuehog-integration` | Adds a RevenueHog SDK to an iOS, React Native or Android app: identify, purchase attribution, events, the churn survey, in-app feedback and server-driven paywall products. Start here for an app that has never talked to RevenueHog. |
 | `revenuehog-paywall` | Finds every place an existing app presents a paywall and moves its hardcoded product lists to products set in the dashboard. |
 | `revenuehog-experiments` | Signs a terminal in to the dashboard with a device-flow login and runs paywall A/B tests: variants, weights, start, pause, results and conclude. |
-| `revenuehog-insights` | Answers questions about revenue, subscriptions, attribution, experiments, reviews, feedback and Apple payouts through the RevenueHog MCP. |
+| `revenuehog-insights` | Answers questions about revenue, subscriptions, users and usage (DAU, WAU, MAU), attribution, experiments, reviews, feedback and Apple payouts through the RevenueHog MCP. |
 
 The SDKs themselves live in
 [Parra-Inc/revenue-hog-sdks](https://github.com/Parra-Inc/revenue-hog-sdks).
