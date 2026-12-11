@@ -297,6 +297,25 @@ rh_query {
 }
 ```
 
+**Which OS versions, devices or languages are my users on?** Group active
+users by `osVersion`, `device` or `locale`, one dimension per call:
+
+```json
+rh_query {
+  "measures": ["activeUsers"],
+  "dimension": "osVersion",
+  "timeRange": "30d",
+  "orderBy": { "measure": "activeUsers", "dir": "desc" }
+}
+```
+
+Good for "can I drop iOS 17" and "which language should I localize next".
+Give shares of the total, and call out a large `unknown` row instead of
+hiding it. Apple devices come back as hardware identifiers (`iPhone17,1`);
+translate the common ones for the user if you know them, and say so if you
+are unsure. `locale` is the device language, not where the money comes from:
+use `country` on the revenue measures for that.
+
 **iOS versus Android users?** Split by platform. For a rollout question, use
 `"dimension": "version"` instead (versions are reported by SDK 0.6.0 and later;
 older opens show as `unknown`):
@@ -471,6 +490,11 @@ Not every measure splits every way. What each measure supports:
 - `environment` (`production`, `sandbox`): the user measures only, and not
   `arpu`.
 - `version`: `users`, `newUsers` and `activeUsers` only.
+- `osVersion` (`iOS 18`, `Android 14`), `device` (the model as reported, such
+  as `iPhone17,1` or `Pixel 8`) and `locale` (`en-US`): `users`, `newUsers`
+  and `activeUsers` only. Each is the user's latest reported value, `unknown`
+  when the SDK never sent one. Group by them; they are not filters, and a
+  filter on one is ignored with a note.
 - `country` and `product`: the revenue measures only (`proceeds`, `gross`,
   `units`, `refunds`).
 - `campaign`: the paid acquisition measures only (`adSpend`, `adImpressions`,
