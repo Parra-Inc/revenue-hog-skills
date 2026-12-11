@@ -111,6 +111,17 @@ the authority: it can carry tools this page does not describe yet.
     false, since `rh_funnel` covers onboarding steps), `includeSandbox`
     (default false). Days are UTC, and distinct users do not add up across
     days or events.
+19. **`rh_user_retention`** (read) answers "do new users come back": cohorts
+    of users by the day or week of their first app open, with the share of
+    each cohort that returned on day 1, 3, 7, 14 and 30. Arguments: `app`,
+    `cohort` (`week` default, or `day`), `days` (1 to 365, default 56), `mode`
+    (`classic` default: active on exactly day N; `unbounded`: active on day N
+    or later), `includeSandbox` (default false). Each cell has `retained`,
+    `pct` and a `status`: `pending` (day N is not over for the whole cohort)
+    and `untracked` (classic only, before opens were recorded day by day)
+    carry nulls, which mean unknown, never zero. This is app usage, not
+    subscription renewal, and it is unrelated to the `rh_retention_*` tools
+    (Apple Retention Messaging).
 
 ## Managing feedback API keys
 
@@ -333,6 +344,21 @@ rh_events { "app": "com.example.app", "name": "share_tapped", "days": 30 }
 `users` is distinct people in the window; do not sum the daily `users` to get
 it. An app whose `names.full` is true drops events with a new name, so a
 missing event may be over the limit rather than not firing.
+
+**Do new users come back?** The user retention tool. Read `average` for the
+headline and the cohort rows for the trend:
+
+```json
+rh_user_retention { "app": "com.example.app", "cohort": "week", "days": 56 }
+rh_user_retention { "app": "com.example.app", "mode": "unbounded" }
+```
+
+Say which mode a number is: classic day 7 ("opened on day 7") is much lower
+than unbounded day 7 ("opened on day 7 or later"), and they are not
+comparable. If classic cells are `untracked`, the cohort predates daily
+recording: rerun with `mode: "unbounded"` rather than reporting nothing.
+Never quote a `pending` cell as zero, and say that unbounded figures for
+recent cohorts can still rise.
 
 **Where do people drop out of onboarding?** The funnel tool, not `rh_query`.
 Add `splitBy` with a key from `rh_user_properties` to compare answers:
