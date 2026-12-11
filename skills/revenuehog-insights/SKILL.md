@@ -300,6 +300,19 @@ rh_query {
 }
 ```
 
+**What share of users pay, and what is a user worth?** `payingUsers` counts
+users with a purchase the SDK attributed to them, `payingUserRate` is that
+over `users` in percent, and `arpu` is MRR per monthly active user. `arppu` is
+MRR per paying subscriber, a much larger number; do not swap them.
+
+```json
+rh_query {
+  "measures": ["users", "payingUsers", "payingUserRate", "arpu", "arppu"],
+  "dimension": "app",
+  "orderBy": { "measure": "payingUserRate", "dir": "desc" }
+}
+```
+
 **Where do people drop out of onboarding?** The funnel tool, not `rh_query`.
 Add `splitBy` with a key from `rh_user_properties` to compare answers:
 
@@ -377,7 +390,7 @@ rh_meta { "topic": "freshness" }
 Revenue and volume: `proceeds` (your take after Apple's cut), `gross` (customer
 spend before the cut), `units`, `refunds`. Subscriptions: `mrr`, `arr`,
 `activeSubs`, `trials`, `newMrr`, `churnedMrr`, `churnRate`, `renewalRate`,
-`trialConversion`. Per-user economics: `arpu`, `arppu`, `newCustomers`.
+`trialConversion`. Per-subscriber economics: `arppu`, `newCustomers`.
 Store performance: `impressions`, `pageViews`, `downloads`, `redownloads`,
 `sessions`, `deletions`, `crashes`, `avgRating`. Paid acquisition: `adSpend`,
 `adImpressions`, `adTaps`, `installs`, `roas`, `blendedRoas`, `cac`,
@@ -385,7 +398,9 @@ Store performance: `impressions`, `pageViews`, `downloads`, `redownloads`,
 proceeds and customers; the blended pair divides by everything, organic
 included. Users and usage (from the RevenueHog SDK): `users` (everyone who has
 opened the app), `newUsers` (first opens in the window), `activeUsers`
-(distinct users who opened it in the window), `dau`, `wau`, `mau`.
+(distinct users who opened it in the window), `dau`, `wau`, `mau`,
+`payingUsers` (users with an attributed purchase), `payingUserRate`
+(`payingUsers` over `users`, percent) and `arpu` (MRR over MAU).
 
 This list is a guide, not the catalog: `rh_meta schema` returns every measure
 the server has today, including any added since this page was written.
@@ -406,7 +421,8 @@ Not every measure splits every way. What each measure supports:
   subscription levels (`mrr`, `arr`, `activeSubs`, `trials`, `arpu`, `arppu`),
   `newCustomers`, `renewalRate`, and every user measure. It also works as a
   filter on those.
-- `environment` (`production`, `sandbox`): the user measures only.
+- `environment` (`production`, `sandbox`): the user measures only, and not
+  `arpu`.
 - `version`: `users`, `newUsers` and `activeUsers` only.
 - `country` and `product`: the revenue measures only (`proceeds`, `gross`,
   `units`, `refunds`).
@@ -417,7 +433,8 @@ Not every measure splits every way. What each measure supports:
   month rows are labeled by the bucket's first day). `arr`,
   `arpu`, `arppu`, `newMrr`, `churnedMrr`, `churnRate`, `renewalRate`,
   `trialConversion`, `avgRating`, `adImpressions`, `adTaps`, `roas`, `cac` and
-  `payback` have no series. All six user measures have one.
+  `payback` have no series, and neither does `payingUserRate`. The other
+  seven user measures have one.
 
 Asking for an unsupported split returns an error naming the allowed
 dimensions, so split the query when measures disagree. `rh_meta schema` lists
@@ -431,8 +448,11 @@ first when a portfolio question does not say which app.
   reviews sync on their own cadence), say so. A confident wrong number is worse
   than a caveated right one.
 - **User numbers come from the SDK, and say so.** `users`, `newUsers`,
-  `activeUsers`, `dau`, `wau` and `mau` count only people on builds that ship
-  the RevenueHog SDK, on UTC days. Pass on the `notes` the query returns. In
+  `activeUsers`, `dau`, `wau`, `mau`, `payingUsers` and `payingUserRate` count
+  only people on builds that ship the RevenueHog SDK, on UTC days. `arpu`
+  divides all MRR by those instrumented users, so it reads high until the SDK
+  is in every shipped version: say so when you quote it, and use `arppu` for
+  revenue per paying subscriber. Pass on the `notes` the query returns. In
   particular: a null is "not tracked", never zero (an app without the SDK, or
   days before active-day history began); sandbox users are excluded unless you
   filter or group by `environment`; `dau` is an average over complete days,
