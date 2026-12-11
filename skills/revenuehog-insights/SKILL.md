@@ -102,6 +102,15 @@ the authority: it can carry tools this page does not describe yet.
 17. **`rh_user_properties`** (read) lists, per app, every user property key
     the SDK has set, its type, when it was first and last seen, and sample
     values. Call it to find a key for `rh_funnel`'s `splitBy`.
+18. **`rh_events`** (read) lists the custom events each app sends with the
+    SDK's `track` call: per app, how many of its 32 event names are used, and
+    per event the count, distinct users, events per user, and when the name
+    was first and last received. A name that did not fire in the window is
+    listed with zeros. Pass `name` for one event's daily series. Arguments:
+    `app`, `days` (1 to 365, default 30), `name`, `includeOnboarding` (default
+    false, since `rh_funnel` covers onboarding steps), `includeSandbox`
+    (default false). Days are UTC, and distinct users do not add up across
+    days or events.
 
 ## Managing feedback API keys
 
@@ -312,6 +321,18 @@ rh_query {
   "orderBy": { "measure": "payingUserRate", "dir": "desc" }
 }
 ```
+
+**Which events fire, and how often?** The events tool, not `rh_query`. Start
+with the list, then pull one event's daily series:
+
+```json
+rh_events { "app": "com.example.app", "days": 30 }
+rh_events { "app": "com.example.app", "name": "share_tapped", "days": 30 }
+```
+
+`users` is distinct people in the window; do not sum the daily `users` to get
+it. An app whose `names.full` is true drops events with a new name, so a
+missing event may be over the limit rather than not firing.
 
 **Where do people drop out of onboarding?** The funnel tool, not `rh_query`.
 Add `splitBy` with a key from `rh_user_properties` to compare answers:
