@@ -92,13 +92,19 @@ the authority: it can carry tools this page does not describe yet.
     credentials are missing or the bundle id is not in App Store Connect yet.
     Only when the user asks to connect or discover apps.
 16. **`rh_funnel`** (read) returns the acquisition funnel: store stages
-    (impressions, page views, downloads), trials and paid conversions, plus
+    (impressions, page views, downloads), trials and paid, plus
     the onboarding stage broken into its steps with distinct users and
     step-to-step conversion. `splitBy` takes a user property key and splits
     every onboarding step by its values, which answers "which onboarding
     answer converts best". Arguments: `app`, `days` (1 to 365, default 30),
-    `splitBy`, `includeHidden`. Onboarding counts SDK-instrumented users only
-    and is null when no app sends `onboarding_step` events.
+    `splitBy`, `includeHidden`, `includeOneTime`. Onboarding counts
+    SDK-instrumented users only and is null when no app sends `onboarding_step`
+    events. Paid is every new paid purchase: trial conversions, subscriptions
+    bought without a trial, and one-time in-app purchases unless
+    `includeOneTime` is false; `paid` breaks it down (`fromTrials`, `direct`,
+    `oneTime`). One-time purchases count purchases, not people, so pass
+    `includeOneTime: false` for a subscriptions-only funnel. An app with no
+    trials has no trials stage and paid reads against downloads.
 17. **`rh_user_properties`** (read) lists, per app, every user property key
     the SDK has set, its type, when it was first and last seen, and sample
     values. Call it to find a key for `rh_funnel`'s `splitBy`.
@@ -386,6 +392,15 @@ Add `splitBy` with a key from `rh_user_properties` to compare answers:
 rh_funnel { "app": "com.example.app", "days": 30 }
 rh_user_properties { "app": "com.example.app" }
 rh_funnel { "app": "com.example.app", "splitBy": "goal" }
+```
+
+**How many downloads turn into paying customers?** `rh_funnel`, then read the
+paid stage and its `paid` breakdown. For subscriptions only, leave out
+consumables and other one-time purchases:
+
+```json
+rh_funnel { "app": "com.example.app", "days": 30 }
+rh_funnel { "app": "com.example.app", "days": 30, "includeOneTime": false }
 ```
 
 **Is revenue concentrated in one country?** Proceeds, spend and units broken
