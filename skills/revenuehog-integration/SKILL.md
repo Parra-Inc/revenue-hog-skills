@@ -329,6 +329,14 @@ conservative answer is **linked**:
 | Churn survey (answers and "Other" text) | Other User Content (`NSPrivacyCollectedDataTypeOtherUserContent`) | Analytics |
 | Apple Ads attribution on (the Swift default) | Advertising Data (`NSPrivacyCollectedDataTypeAdvertisingData`) | Analytics |
 
+Device context the SDKs send on their own (OS version, device model,
+locale, app version and build, and from 0.8.0 device class, app language,
+store country, time zone, notification permission, install source and the
+SDK and framework versions) is not an identifier and is not location data:
+store country and time zone are account and device settings. It needs no
+extra App Privacy data type, but a privacy policy that lists what is
+collected should mention device and app information.
+
 Anything the app passes in `setAttributes` or event properties is the app's
 own data: answer for whatever it is (an email in an attribute is Email
 Address, for example).
@@ -497,7 +505,15 @@ testing never verify. On Android send the Play purchase token in
 
 `POST /api/sdk/v1/open` with `{ appUserId, bundleId, platform, osVersion,
 deviceModel, locale }` once per device per UTC day makes non-paying users
-show up as customers. Feedback (`/feedback`) and the churn survey
+show up as customers. Optional fields feed the Audience view: `appVersion`,
+`environment`, and (as the 0.8.0 SDKs send them) `buildNumber`,
+`storefront` (ISO country code), `timeZone` (IANA), `framework`
+(`react-native/0.79.2 expo/54.0.0`), `appLanguage`, `pushPermission`
+(`authorized`, `denied`, `notDetermined`, `provisional`, `ephemeral`),
+`deviceClass` (`phone`, `tablet`, `mac`, `vision`, `tv`, `watch`,
+`foldable`, `desktop`) and `installSource`. A hand-rolled client may send
+an `X-RevenueHog-SDK` header only with a real SDK name (`swift`, `android`,
+`react-native`); otherwise leave it out. Malformed values are dropped. Feedback (`/feedback`) and the churn survey
 (`/churn-survey`, `/churn-survey/response`) are in the contract too.
 
 ## Signpost events over HTTP

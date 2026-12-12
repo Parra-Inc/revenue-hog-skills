@@ -322,6 +322,22 @@ translate the common ones for the user if you know them, and say so if you
 are unsure. `locale` is the device language, not where the money comes from:
 use `country` on the revenue measures for that.
 
+From SDK 0.8.0 the same measures also group by `deviceClass` (`Phone`,
+`Tablet`, `Mac`), `appLanguage` (the language the app itself showed, so
+"which translations get used"), `storefront` (the store account's country:
+the market, unlike `locale`), `timeZone`, `build` (`1.4 (79)`, to tell
+builds that share a version apart), `sdk` (`Swift 0.8.0`), `framework`
+(`React Native 0.79 · Expo 54`, `Native iOS`), `pushPermission` (`Allowed`,
+`Denied`, `Not asked`, `Provisional`) and `installSource` (`App Store`,
+`TestFlight`, `Google Play`, `Sideloaded`). Users on an older SDK are
+`unknown` in all of these, so a big `unknown` row on a new field usually
+means "not updated yet", not missing data: say so.
+
+**Who is still on an old SDK or build?** Group `activeUsers` by `sdk` (every
+SDK before 0.8.0 is `unknown`) or by `build`. **How many users can
+notifications reach?** Group by `pushPermission`: `Allowed` plus
+`Provisional` is the reachable share; `Not asked` is the upside of asking.
+
 **iOS versus Android users?** Split by platform. For a rollout question, use
 `"dimension": "version"` instead (versions are reported by SDK 0.6.0 and later;
 older opens show as `unknown`):
@@ -506,7 +522,9 @@ Not every measure splits every way. What each measure supports:
   `arpu`.
 - `version`: `users`, `newUsers` and `activeUsers` only.
 - `osVersion` (`iOS 18`, `Android 14`), `device` (the model as reported, such
-  as `iPhone17,1` or `Pixel 8`) and `locale` (`en-US`): `users`, `newUsers`
+  as `iPhone17,1` or `Pixel 8`) and `locale` (`en-US`), plus from SDK 0.8.0
+  `deviceClass`, `appLanguage`, `storefront`, `timeZone`, `build`, `sdk`,
+  `framework`, `pushPermission` and `installSource`: `users`, `newUsers`
   and `activeUsers` only. Each is the user's latest reported value, `unknown`
   when the SDK never sent one. Group by them; they are not filters, and a
   filter on one is ignored with a note.
