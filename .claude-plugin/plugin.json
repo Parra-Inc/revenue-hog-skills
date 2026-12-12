@@ -1,6 +1,6 @@
 {
   "name": "revenuehog",
-  "version": "0.5.8",
+  "version": "0.5.9",
   "description": "Four skills for RevenueHog: wire the client integration into an app (identify, attribute, signpost events, server-driven paywall SKUs), run paywall SKU A/B experiments from the terminal over a device-flow login, audit an existing app's paywall call sites to move its offer set to the dashboard, and query revenue, subscriptions, attribution, experiments, reviews, and payouts over the read-only MCP.",
   "author": {
     "name": "Parra, Inc.",

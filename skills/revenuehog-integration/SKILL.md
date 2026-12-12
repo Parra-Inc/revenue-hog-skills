@@ -328,14 +328,16 @@ conservative answer is **linked**:
 | `sendFeedback` | Customer Support (`NSPrivacyCollectedDataTypeCustomerSupport`) | App Functionality |
 | Churn survey (answers and "Other" text) | Other User Content (`NSPrivacyCollectedDataTypeOtherUserContent`) | Analytics |
 | Apple Ads attribution on (the Swift default) | Advertising Data (`NSPrivacyCollectedDataTypeAdvertisingData`) | Analytics |
+| `configure` on SDK 0.8.0 and later (device and app context on the daily open) | Other Data Types (`NSPrivacyCollectedDataTypeOtherDataTypes`) | Analytics |
 
 Device context the SDKs send on their own (OS version, device model,
 locale, app version and build, and from 0.8.0 device class, app language,
 store country, time zone, notification permission, install source and the
 SDK and framework versions) is not an identifier and is not location data:
-store country and time zone are account and device settings. It needs no
-extra App Privacy data type, but a privacy policy that lists what is
-collected should mention device and app information.
+store country and time zone are account and device settings. From 0.8.0 the
+Swift manifest declares it as Other Data Types, linked, for analytics, so
+answer Other Data the same way in App Store Connect, and a privacy policy
+that lists what is collected should mention device and app information.
 
 Anything the app passes in `setAttributes` or event properties is the app's
 own data: answer for whatever it is (an email in an attribute is Email
