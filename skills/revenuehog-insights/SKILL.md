@@ -93,13 +93,16 @@ the authority: it can carry tools this page does not describe yet.
     Only when the user asks to connect or discover apps.
 16. **`rh_funnel`** (read) returns the acquisition funnel: store stages
     (impressions, page views, downloads), trials and paid, plus
-    the onboarding stage broken into its steps with distinct users and
-    step-to-step conversion. `splitBy` takes a user property key and splits
+    the onboarding stage broken into its steps with step-to-step conversion.
+    Entered is users who fired the first step in the window, and each step
+    counts those who reached it or a later step, so counts never rise down the
+    funnel. Sandbox users (TestFlight, Xcode, simulators) are left out unless
+    `includeSandbox` is true. `splitBy` takes a user property key and splits
     every onboarding step by its values, which answers "which onboarding
     answer converts best". Arguments: `app`, `days` (1 to 365, default 30),
-    `splitBy`, `includeHidden`, `includeOneTime`. Onboarding counts
-    SDK-instrumented users only and is null when no app sends `onboarding_step`
-    events. Paid is every new paid purchase: trial conversions, subscriptions
+    `splitBy`, `includeHidden`, `includeSandbox`, `includeOneTime`. Onboarding
+    counts SDK-instrumented users only and is null when no app sends
+    `onboarding_step` events. Paid is every new paid purchase: trial conversions, subscriptions
     bought without a trial, and one-time in-app purchases unless
     `includeOneTime` is false; `paid` breaks it down (`fromTrials`, `direct`,
     `oneTime`). One-time purchases count purchases, not people, so pass
