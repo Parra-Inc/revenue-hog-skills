@@ -330,11 +330,18 @@ builds that share a version apart), `sdk` (`Swift 0.8.0`), `framework`
 (`React Native 0.79 · Expo 54`, `Native iOS`), `pushPermission` (`Allowed`,
 `Denied`, `Not asked`, `Provisional`) and `installSource` (`App Store`,
 `TestFlight`, `Google Play`, `Sideloaded`). Users on an older SDK are
-`unknown` in all of these, so a big `unknown` row on a new field usually
+`unknown` in all of these but `sdk`, which reads `Before 0.8.0`, so a big `unknown` row on a new field usually
 means "not updated yet", not missing data: say so.
 
+**Does this app ship the SDK, and is it working?** `rh_meta freshness`
+lists `users.sdkByApp`: `none` (never heard from), `test_only` (only
+TestFlight, debug or simulator builds, which user counts leave out, so zero
+users is expected), `active`, or `quiet` (nothing for 7 days, often a build
+shipped without the SDK), with the newest version seen.
+
 **Who is still on an old SDK or build?** Group `activeUsers` by `sdk` (every
-SDK before 0.8.0 is `unknown`) or by `build`. **How many users can
+SDK before 0.8.0 reads `Before 0.8.0`, since those send no version) or by
+`build`. **How many users can
 notifications reach?** Group by `pushPermission`: `Allowed` plus
 `Provisional` is the reachable share; `Not asked` is the upside of asking.
 
