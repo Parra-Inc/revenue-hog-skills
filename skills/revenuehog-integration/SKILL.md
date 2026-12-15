@@ -157,7 +157,7 @@ path below: it is the same wire contract.
 
 Once the package is added:
 
-1. **Configure at launch, but not under tests.** `RevenueHog.configure()`
+1. **Configure at launch.** `RevenueHog.configure()`
    where the app builds its launch-time objects. No arguments are needed.
    For an app with no accounts, this line plus the entitlement IS the core
    integration: the SDK handles the anonymous id, enrollment, automatic
@@ -166,21 +166,31 @@ Once the package is added:
    open ping, and offline queueing. The purchase code needs no changes
    beyond step 5.
 
-   The SDK has no test detection. A hosted unit-test bundle launches the
-   app, so an unguarded `configure()` enrolls the simulator and sends opens
-   and events on every test run. Skip it there, using the project's
-   existing test check if it has one:
-
    ```swift
-   let isUnitTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-   if !isUnitTesting {
-       var options = Options()
-       #if DEBUG
-       options.logLevel = .info
-       #endif
-       RevenueHog.configure(options: options)
-   }
+   var options = Options()
+   #if DEBUG
+   options.logLevel = .info
+   #endif
+   RevenueHog.configure(options: options)
    ```
+
+   **Tests need no guard from 0.10.0.** The SDK turns itself off in hosted
+   unit tests, UI tests (XCUITest and tools built on it), Detox and Xcode
+   previews: `configure()` prints `[revenuehog] Off for this launch: ...`
+   and sends nothing, every call is a no-op, and `paywall` returns the
+   fallback list. Do not add an `XCTestConfigurationFilePath` check or a
+   launch-argument guard around `configure()`; remove one if the project
+   has it only for RevenueHog. Two cases still need a line:
+   - UI tests run against a **release** build on a device: the UI
+     automation check is compiled into debug and simulator builds only, so
+     set `app.launchEnvironment["REVENUEHOG_DISABLED"] = "1"` in the test.
+   - A test that should exercise the integration: `Options(enableInTests:
+     true)`, or `app.launchEnvironment["REVENUEHOG_ENABLE_IN_TESTS"] = "1"`
+     for one UI test.
+
+   On an SDK older than 0.10.0 there is no test detection: upgrade, or
+   skip `configure()` when
+   `ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil`.
 
    Decide the `Options` with the user rather than leaving defaults
    unexamined:
@@ -246,8 +256,8 @@ Once the package is added:
 
 4. **Keep the SDK behind one app-side type** whenever the app uses more
    than `configure`: a small `Analytics` (or similar) wrapper that owns
-   the event names as an enum, knows whether RevenueHog is enabled (false
-   under tests), and is the only file that imports `RevenueHog`. The
+   the event names as an enum and is the only file that imports
+   `RevenueHog`. The
    32-name budget is then visible in one place, tests can check the names,
    and a later SDK change touches one file.
 5. **Pass the install ID as `appAccountToken`** on every StoreKit purchase,
@@ -661,8 +671,10 @@ install ID: it is per install, not per user.
   event properties. If you are tempted to add a field, don't.
 - **Don't block launch on it.** `configure` returns immediately; fire raw
   identify calls off the main thread or after first paint.
-- **Nothing under tests.** No enrollment, opens or events from unit-test
-  runs (see step 1 of the Swift integration).
+- **Nothing under tests.** From 0.10.0 the SDKs turn themselves off in
+  unit tests and UI tests (see step 1 of the Swift integration); the same
+  holds for Jest, Vitest, Android instrumented tests and Firebase Test
+  Lab. Do not wrap `configure()` in a test check of your own.
 
 ## Errors
 
