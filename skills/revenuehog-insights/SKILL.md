@@ -1,6 +1,6 @@
 ---
 name: revenuehog-insights
-description: 'Answer revenue, subscription, user and usage, attribution, experiment, review, feedback, and payout questions by querying the RevenueHog MCP, a semantic layer scoped to one organization, and mint the server-to-server API keys that forward app feedback into RevenueHog. Use when the user says "/revenuehog-insights", "how is my revenue doing", "how is my MRR doing", "how many users do I have", "what is my DAU", "how many active users", "is usage growing", "how is onboarding converting", "which app has the best ROAS", "is my paywall test a winner", "why did revenue drop", "what are users saying in reviews", "what feedback have we gotten", "show me the bug reports", "what are people asking for", "any feature requests", "when is my next Apple payment", "create a RevenueHog API key", "send my feedback forms to RevenueHog", "get a feedback ingest key", or asks any analytics question about their apps revenue, subscriptions, trials, churn, users, active users (DAU, WAU, MAU), onboarding, ad spend, ratings, reviews, feedback, or Apple payouts.'
+description: 'Answer revenue, subscription, user and usage, attribution, experiment, review, feedback, and payout questions by querying the RevenueHog MCP, a semantic layer scoped to one organization, and mint the server-to-server API keys that forward app feedback into RevenueHog. Use when the user says "/revenuehog-insights", "how is my revenue doing", "how is my MRR doing", "how many users do I have", "what is my DAU", "how many active users", "is usage growing", "how is onboarding converting", "which app has the best ROAS", "is my paywall test a winner", "why did revenue drop", "what are users saying in reviews", "what feedback have we gotten", "show me the bug reports", "what are people asking for", "any feature requests", "when is my next Apple payment", "which version of my app is live", "is my update still in review", "create a RevenueHog API key", "send my feedback forms to RevenueHog", "get a feedback ingest key", or asks any analytics question about their apps revenue, subscriptions, trials, churn, users, active users (DAU, WAU, MAU), onboarding, ad spend, ratings, reviews, feedback, or Apple payouts.'
 user_invocable: true
 model: opus
 ---
@@ -64,9 +64,11 @@ the authority: it can carry tools this page does not describe yet.
 5. **`rh_payouts`** lists Apple fiscal periods with their expected payment dates
    and amounts, plus per-app payout lines.
 6. **`rh_meta`** describes the layer itself. Topic `schema` returns the live
-   measure and dimension catalog, `glossary` returns the metric formulas, and
-   `freshness` returns the last-synced date per pipeline. Call `rh_meta schema`
-   whenever you are unsure a measure or dimension exists rather than guessing.
+   measure and dimension catalog, `glossary` returns the metric formulas,
+   `freshness` returns the last-synced date per pipeline, and `apps` lists every
+   app with its `appId`, store, versions per platform and whether its store
+   still has it. Call `rh_meta schema` whenever you are unsure a measure or
+   dimension exists rather than guessing.
 7. **`rh_create_api_key`** (write) mints a server-to-server feedback ingest key
    for the caller's org and returns the plaintext secret once.
 8. **`rh_list_api_keys`** (read) lists the org's feedback ingest keys, newest
@@ -491,6 +493,25 @@ rh_meta { "topic": "schema" }
 rh_meta { "topic": "glossary" }
 rh_meta { "topic": "freshness" }
 ```
+
+**Which version is live, and is anything in review?** The apps topic, not
+`rh_query`:
+
+```json
+rh_meta { "topic": "apps" }
+```
+
+`versions` has one row per platform, because one App Store app can hold an iOS,
+a macOS, a tvOS and a visionOS app with a version and a review of their own.
+Name the platform when there is more than one ("macOS 3.4.1 is live, 3.5.2 is in
+review"). An empty list on a Google Play or Stripe app means that RevenueHog has
+no versions for those stores, not that nothing is live. The same list is where
+to find the `appId` that an `rh_query` filter needs.
+
+**Is an app gone from its store?** `removedFromStoreAt` in the same list is the
+day RevenueHog noticed that App Store Connect or Google Play no longer has it.
+Its revenue and history stay and still count in every total, so when a total
+includes one, say so instead of leaving it out silently.
 
 ## Measure vocabulary
 
