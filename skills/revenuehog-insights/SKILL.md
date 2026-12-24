@@ -424,8 +424,10 @@ rh_automatic_events { "app": "com.example.app", "name": "rh_review_prompt_shown"
   asks too often. Nobody can see the stars or whether a rating was sent:
   never infer it from how long the prompt was open. `ratingsGained` is the
   App Store's own count for the same days, and other things move it too.
-- `sessions`: `sessions / userDays` is sessions per user and day, `seconds /
-  sessions` the average length.
+- `sessions`: quote `typical`, the user in the middle: `sessionsPerDay` and
+  `secondsPerDay` on the days they came, and `secondsPerSession`. `coldPct` is
+  the share of a user's sessions that began with the app closed. The other
+  numbers are sums over everybody.
 - `purchases`: `cancelledPct` is null when the app does not report that a
   sheet opens. Quote the count of cancelled purchases then, and point to
   `purchaseStarted` in the SDK docs. Finished purchases are in `rh_query`.
