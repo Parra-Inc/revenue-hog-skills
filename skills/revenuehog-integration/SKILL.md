@@ -204,6 +204,13 @@ Once the package is added:
      turn the automatic trigger off.
    - `enableAutoAttribution` (default `true`): leave it on unless the app
      reports purchases itself with `attributePurchase`.
+   - `enableAutomaticEvents` (default `true`, from 0.11.0) records sessions,
+     rating prompts, permission answers, cancelled and failed purchases,
+     shares and screenshots by itself (see "Automatic events" below). Set it
+     to `false` in an app made for children. An app that asks for consent to
+     analytics leaves it alone and calls
+     `RevenueHog.setAutomaticEventsEnabled(hasAgreed)` before `configure()`
+     at every launch, and again when the answer changes.
    - `logLevel`: `.info` or `.debug` in DEBUG helps the first run; the
      default `.warn` is right for release.
 
@@ -277,6 +284,17 @@ Once the package is added:
    old one as the fallback when the SDK is off (tests, before configure).
    Purchases made through SwiftUI's `PurchaseAction` take the same
    options set.
+
+   From 0.11.0, buy with `RevenueHog.purchase(product, options: options)`
+   and restore with `RevenueHog.restorePurchases()` instead of
+   `product.purchase(options:)` and `AppStore.sync()`. They return and
+   throw the same and buy even when the SDK is off, and they are the only
+   way to see that a StoreKit 2 purchase was started, cancelled or failed.
+   For `purchase(confirmIn:)` pass it as a closure:
+   `RevenueHog.purchase(product) { try await product.purchase(confirmIn: scene) }`.
+   Do not add `onInAppPurchaseCompletion` to a `SubscriptionStoreView` only
+   to report a cancelled purchase: StoreKit then stops sending the purchase
+   through `Transaction.updates`.
 6. **Build once, with the right flags.** Do not use a bare `xcodebuild`:
 
    ```sh
@@ -334,7 +352,7 @@ conservative answer is **linked**:
 | `configure` (always: attribution of every purchase) | Purchase History (`NSPrivacyCollectedDataTypePurchaseHistory`) | Analytics |
 | `configure` (always: the per-install and anonymous IDs) | Device ID (`NSPrivacyCollectedDataTypeDeviceID`) | Analytics |
 | `identify(userId:)` with the app's own account ID | User ID (`NSPrivacyCollectedDataTypeUserID`) | Analytics |
-| `track` events, `setAttributes` with in-app choices | Product Interaction (`NSPrivacyCollectedDataTypeProductInteraction`) | Analytics |
+| `track` events, `setAttributes` with in-app choices, automatic events (on by default from 0.11.0) | Product Interaction (`NSPrivacyCollectedDataTypeProductInteraction`) | Analytics |
 | `sendFeedback` | Customer Support (`NSPrivacyCollectedDataTypeCustomerSupport`) | App Functionality |
 | Churn survey (answers and "Other" text) | Other User Content (`NSPrivacyCollectedDataTypeOtherUserContent`) | Analytics |
 | Apple Ads attribution on (the Swift default) | Advertising Data (`NSPrivacyCollectedDataTypeAdvertisingData`) | Analytics |
@@ -373,6 +391,29 @@ Also:
 Wire these when the user wants them. Every call below is fire-and-forget or
 returns a result, never throws, and does nothing before `configure`.
 
+**Automatic events (0.11.0 and later).** Nothing to wire for sessions,
+rating prompts, permission answers, shares and screenshots on iPhone and
+iPad. Do not `track` any of these yourself, and do not guess a rating from
+how long the prompt was open: nobody can see it. What the SDK cannot see
+takes one line:
+
+- StoreKit 2 purchases and restores: `RevenueHog.purchase` and
+  `RevenueHog.restorePurchases()`, see step 5. When another SDK makes the
+  purchase: `purchaseStarted("<product id>")` before it, then
+  `purchaseCancelled()` or `purchaseFailed(error:)`.
+- Apple's own sheet for subscriptions: `RevenueHog.manageSubscriptionOpened()`
+  before `.manageSubscriptionsSheet`. Links to the page need no line.
+
+React Native: `RevenueHog.purchaseStarted('<product id>')` right before the
+purchase call, `restoreFinished(ok)` after a restore, and
+`reviewPromptRequested()` before asking for a rating (it does nothing on
+iOS, so it can stay in shared code). Cancelled and failed purchases come
+from `react-native-iap` or `expo-iap` by themselves. Permissions, the rating
+prompt, shares and screenshots need a native build after the update.
+Android: the same three calls, with `billingListener` for cancelled and
+failed purchases. The dashboard page of the app has a switch for each group,
+and the MCP tool `rh_automatic_events` reads the numbers.
+
 **Funnel events (`track`).**
 
 ```swift
@@ -385,12 +426,13 @@ names are dropped server-side). Properties are flat (`String`, `Int`,
 `Double`, `Bool` literals) and at most 2 KB of JSON. Keep names in an
 enum, and add a unit test that checks every name against those rules and
 the count against 32. Good revenue milestones: `paywall_shown` (with a
-`source` or `context`), `feature_gate_hit`, `purchase_started`,
-`purchase_completed`, `purchase_cancelled`, `purchase_failed`,
-`purchase_pending`, `restore` (with a `result`), `onboarding_completed`
-(with how it ended). Track restore and purchase outcomes where the store
-call returns, not in the UI, so every entry point is covered. This is not
-general analytics: no screen views, no per-tap events.
+`source` or `context`), `feature_gate_hit`, `purchase_completed`,
+`purchase_pending`, `onboarding_completed` (with how it ended). On an SDK
+older than 0.11.0 also `purchase_started`, `purchase_cancelled`,
+`purchase_failed` and `restore` (with a `result`): later versions record
+those as automatic events, without using up names. Track purchase outcomes
+where the store call returns, not in the UI, so every entry point is
+covered. This is not general analytics: no screen views, no per-tap events.
 
 **Onboarding funnel (`onboarding_step`, reserved).** Properties `step`
 (snake_case), `index` (integer 0 to 99) and optional `value` (at most 48
@@ -535,8 +577,10 @@ sends. Same auth as identify, same base URL. Rules: the name rules above,
 at most 50 events per batch (a 51st rejects the whole batch with `400`),
 flat `properties` at most 2,048 characters serialized (a larger one is
 removed, the event kept), `at` is the client timestamp (epoch ms or ISO
-8601, clamped to between 7 days ago and 5 minutes ahead). Per-event
-problems never fail the batch: dropped events come back in `dropped` and
+8601, clamped to between 7 days ago and 5 minutes ahead), and an optional
+`id` (at most 64 letters, digits and hyphens, new for each event) makes an
+event that is sent twice count once. Per-event problems never fail the
+batch: dropped events come back in `dropped` and
 over-budget names in `rejectedNames` in the 200 body.
 
 ```json

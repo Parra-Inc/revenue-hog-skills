@@ -122,7 +122,16 @@ the authority: it can carry tools this page does not describe yet.
     false, since `rh_funnel` covers onboarding steps), `includeSandbox`
     (default false). Days are UTC, and distinct users do not add up across
     days or events.
-19. **`rh_user_retention`** (read) answers "do new users come back": cohorts
+19. **`rh_automatic_events`** (read) has what the SDK records by itself from
+    0.11.0 on, with no `track` calls: whether the App Store or Google Play
+    rating prompt really appeared, sessions and time in the app, purchase
+    sheets opened, cancelled and failed with the reasons, answers to
+    permission questions, and on iOS sharing and screenshots. Arguments:
+    `app`, `days` (1 to 365, default 30), `name` (one event, or `rh_session`,
+    for a daily series), `includeSandbox` (default false). `null` means not
+    recorded, never zero, and `notRecording` lists the apps that need the SDK
+    update.
+20. **`rh_user_retention`** (read) answers "do new users come back": cohorts
     of users by the day or week of their first app open, with the share of
     each cohort that returned on day 1, 3, 7, 14 and 30. Arguments: `app`,
     `cohort` (`week` default, or `day`), `days` (1 to 365, default 56), `mode`
@@ -397,6 +406,30 @@ rh_events { "app": "com.example.app", "name": "share_tapped", "days": 30 }
 `users` is distinct people in the window; do not sum the daily `users` to get
 it. An app whose `names.full` is true drops events with a new name, so a
 missing event may be over the limit rather than not firing.
+
+**Does the rating prompt appear? How long do people stay? Why do purchases
+fail?** The automatic events tool. The app needs SDK 0.11.0 or later and no
+`track` calls:
+
+```json
+rh_automatic_events { "app": "com.example.app", "days": 30 }
+rh_automatic_events { "app": "com.example.app", "name": "rh_review_prompt_shown", "days": 90 }
+```
+
+- Start with `users`: `covered` of `active` is how many of the active users
+  the numbers come from. An app under `notRecording` needs an SDK update, so
+  say that rather than reporting zeros.
+- `reviewPrompt`: `shown` against `notShown`. The store decides whether a
+  request shows anything, so many requests with nothing shown mean the app
+  asks too often. Nobody can see the stars or whether a rating was sent:
+  never infer it from how long the prompt was open. `ratingsGained` is the
+  App Store's own count for the same days, and other things move it too.
+- `sessions`: `sessions / userDays` is sessions per user and day, `seconds /
+  sessions` the average length.
+- `purchases`: `cancelledPct` is null when the app does not report that a
+  sheet opens. Quote the count of cancelled purchases then, and point to
+  `purchaseStarted` in the SDK docs. Finished purchases are in `rh_query`.
+- `permissions`: users, each once with the last answer.
 
 **Do new users come back?** The user retention tool. Read `average` for the
 headline and the cohort rows for the trend:
