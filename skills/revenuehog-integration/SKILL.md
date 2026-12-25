@@ -206,7 +206,9 @@ Once the package is added:
      reports purchases itself with `attributePurchase`.
    - `enableAutomaticEvents` (default `true`, from 0.11.0) records sessions,
      rating prompts, permission answers, cancelled and failed purchases,
-     shares and screenshots by itself (see "Automatic events" below). Set it
+     shares and screenshots by itself, and from 0.12.0 opens from
+     notifications and links, sign-ins, widgets, ways out of the app and
+     reinstalls (see "Automatic events" below). Set it
      to `false` in an app made for children. An app that asks for consent to
      analytics leaves it alone and calls
      `RevenueHog.setAutomaticEventsEnabled(hasAgreed)` before `configure()`
@@ -353,6 +355,8 @@ conservative answer is **linked**:
 | `configure` (always: the per-install and anonymous IDs) | Device ID (`NSPrivacyCollectedDataTypeDeviceID`) | Analytics |
 | `identify(userId:)` with the app's own account ID | User ID (`NSPrivacyCollectedDataTypeUserID`) | Analytics |
 | `track` events, `setAttributes` with in-app choices, automatic events (on by default from 0.11.0) | Product Interaction (`NSPrivacyCollectedDataTypeProductInteraction`) | Analytics |
+| The automatic group `stability` (off by default, from 0.12.0) | Crash Data (`NSPrivacyCollectedDataTypeCrashData`) | Analytics |
+| The automatic group `launchTime` (off by default, from 0.12.0) | Performance Data (`NSPrivacyCollectedDataTypePerformanceData`) | Analytics |
 | `sendFeedback` | Customer Support (`NSPrivacyCollectedDataTypeCustomerSupport`) | App Functionality |
 | Churn survey (answers and "Other" text) | Other User Content (`NSPrivacyCollectedDataTypeOtherUserContent`) | Analytics |
 | Apple Ads attribution on (the Swift default) | Advertising Data (`NSPrivacyCollectedDataTypeAdvertisingData`) | Analytics |
@@ -404,6 +408,25 @@ takes one line:
 - Apple's own sheet for subscriptions: `RevenueHog.manageSubscriptionOpened()`
   before `.manageSubscriptionsSheet`. Links to the page need no line.
 
+From 0.12.0 on it also records opens from notifications and links, sign-ins,
+widgets, ways out of the app and reinstalls. Check these while you wire it:
+
+- `configure()` runs while the app launches (the `init` of the `App`, or
+  `didFinishLaunchingWithOptions`). Later, it misses the notification or link
+  that started the app.
+- `ownPages: ["example.com/terms", "help.example.com"]` in the options tells
+  the app's own web pages apart when it opens them. Look for its terms,
+  privacy, help and pricing links. No other address is ever sent.
+- A sign-in in a web view or another app needs
+  `RevenueHog.signInFinished(.google, .finished)`. Apple's sheet, passkeys and
+  the system's web sheet need no line.
+- `screens`, `launchTime`, `stability` and `copies` are off. Offer them, do
+  not switch them on by yourself: `stability` and `launchTime` change the
+  app's privacy answers and manifest (see the table above). Switch on with
+  `automaticEvents: AutomaticEvent.standard.union([.screens])`. SwiftUI needs
+  `.hogScreen("<name>")` on each screen, with fixed names and never an ID or
+  a title somebody typed.
+
 React Native: `RevenueHog.purchaseStarted('<product id>')` right before the
 purchase call, `restoreFinished(ok)` after a restore, and
 `reviewPromptRequested()` before asking for a rating (it does nothing on
@@ -411,8 +434,16 @@ iOS, so it can stay in shared code). Cancelled and failed purchases come
 from `react-native-iap` or `expo-iap` by themselves. Permissions, the rating
 prompt, shares and screenshots need a native build after the update.
 Android: the same three calls, with `billingListener` for cancelled and
-failed purchases. The dashboard page of the app has a switch for each group,
-and the MCP tool `rh_automatic_events` reads the numbers.
+failed purchases.
+
+From 0.12.0 on, two more moments need a line there: `signInFinished('google',
+'finished')` when a sign-in on Android ends, and `notificationOpened` when a
+notification opens the app that the SDK cannot see: one the app built itself
+on Android, or one from a library other than `expo-notifications` in React
+Native (`notificationOpened({ remote: true })`).
+
+The dashboard page of the app has a switch for each group, and the MCP tool
+`rh_automatic_events` reads the numbers.
 
 **Funnel events (`track`).**
 
@@ -432,7 +463,8 @@ older than 0.11.0 also `purchase_started`, `purchase_cancelled`,
 `purchase_failed` and `restore` (with a `result`): later versions record
 those as automatic events, without using up names. Track purchase outcomes
 where the store call returns, not in the UI, so every entry point is
-covered. This is not general analytics: no screen views, no per-tap events.
+covered. This is not general analytics: no screen views (the automatic group
+`screens` counts those), no per-tap events.
 
 **Onboarding funnel (`onboarding_step`, reserved).** Properties `step`
 (snake_case), `index` (integer 0 to 99) and optional `value` (at most 48

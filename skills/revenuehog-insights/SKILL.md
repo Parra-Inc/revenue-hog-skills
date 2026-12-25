@@ -126,11 +126,14 @@ the authority: it can carry tools this page does not describe yet.
     0.11.0 on, with no `track` calls: whether the App Store or Google Play
     rating prompt really appeared, sessions and time in the app, purchase
     sheets opened, cancelled and failed with the reasons, answers to
-    permission questions, and on iOS sharing and screenshots. Arguments:
-    `app`, `days` (1 to 365, default 30), `name` (one event, or `rh_session`,
-    for a daily series), `includeSandbox` (default false). `null` means not
-    recorded, never zero, and `notRecording` lists the apps that need the SDK
-    update.
+    permission questions, and on iOS sharing and screenshots. From 0.12.0 on
+    also opens from notifications and links (with utm campaigns), sign-ins,
+    users with a widget, ways out of the app and reinstalls, and in apps that
+    ask for it screens, launch time, crashes and copies. Arguments: `app`,
+    `days` (1 to 365, default 30), `name` (one event, or `rh_session`, or
+    `rh_widgets`, for a daily series), `includeSandbox` (default false).
+    `null` means not recorded, never zero, and `notRecording` lists the apps
+    that need the SDK update.
 20. **`rh_user_retention`** (read) answers "do new users come back": cohorts
     of users by the day or week of their first app open, with the share of
     each cohort that returned on day 1, 3, 7, 14 and 30. Arguments: `app`,
@@ -408,8 +411,8 @@ it. An app whose `names.full` is true drops events with a new name, so a
 missing event may be over the limit rather than not firing.
 
 **Does the rating prompt appear? How long do people stay? Why do purchases
-fail?** The automatic events tool. The app needs SDK 0.11.0 or later and no
-`track` calls:
+fail? What brings people back?** The automatic events tool. The app needs SDK
+0.11.0 or later (0.12.0 for the second half of the list) and no `track` calls:
 
 ```json
 rh_automatic_events { "app": "com.example.app", "days": 30 }
@@ -432,6 +435,17 @@ rh_automatic_events { "app": "com.example.app", "name": "rh_review_prompt_shown"
   sheet opens. Quote the count of cancelled purchases then, and point to
   `purchaseStarted` in the SDK docs. Finished purchases are in `rh_query`.
 - `permissions`: users, each once with the last answer.
+- The groups from here on need SDK 0.12.0: `users.coveredMore` is how many of
+  the active users have it, and the numbers are from them.
+- `notifications` and `links`: opens of the app, not notifications sent or
+  taps on a link. `cold` ones started the app. `links.campaigns` and
+  `links.sources` are utm tags. Clicks are in `rh_link_analytics`.
+- `signIn`: `finished` means the provider sent the person back, not that the
+  app let them in. Compare providers by finished against cancelled.
+- `widgets`: `using` of `known`. More sessions among people with a widget do
+  not prove that the widget causes them: regulars add widgets.
+- `screens`, `launchTime`, `stability` and `copies` are null until the app
+  asks for them in its code. `stability` counts, it has no stack traces.
 
 **Do new users come back?** The user retention tool. Read `average` for the
 headline and the cohort rows for the trend:
