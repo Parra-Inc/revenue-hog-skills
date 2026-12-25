@@ -341,9 +341,12 @@ Once the package is added:
   must stay on an older tag, add the table's entries for what it wires, and a
   `NSPrivacyAccessedAPICategoryUserDefaults` entry with reason `CA92.1`, to
   the app's own manifest.
-- **React Native** is pure JS and ships no manifest. On iOS, the app's own
-  `PrivacyInfo.xcprivacy` declares what it wires. Required-reason APIs come
-  from the storage library the app passes in, not from the SDK.
+- **React Native 0.12.0 and later** ships one with the same entries. Do not
+  copy them into the app's manifest.
+- **React Native before 0.12.0** ships none. The app's own
+  `PrivacyInfo.xcprivacy` declares what it wires (`ios.privacyManifests` with
+  Expo). Required-reason APIs come from the storage library the app passes in,
+  not from the SDK.
 
 **The App Store Connect "App Privacy" answers are always the app's job**,
 whatever the manifest says. Derive them from what was actually wired, and
@@ -453,6 +456,12 @@ Native (`notificationOpened({ remote: true })`). An Android activity that does
 not extend one of AndroidX's needs two lines in `onNewIntent`:
 `openedFromLink(intent.data)`, and `notificationOpened(remote = true)` when the
 intent has the extra `google.message_id`, which marks a push from Firebase.
+
+In React Native, `MainActivity` on Android calls `setIntent(intent)` in
+`onNewIntent`, after `super`. Without it, a link or push that opens the app
+again after the system ended it in the background is missed, because it
+arrives before JavaScript runs. With an `android` folder that Expo generates,
+use a config plugin (`withMainActivity`).
 
 The dashboard page of the app has a switch for each group, and the MCP tool
 `rh_automatic_events` reads the numbers.
