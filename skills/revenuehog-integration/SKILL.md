@@ -139,7 +139,8 @@ checkout instead (`dist/` is not committed) and install it with
 Import as `@revenuehog/react-native`. Works in Expo Go (pure JS).
 
 **Android (Gradle).** Publish to the local Maven repo from the checkout,
-then depend on it:
+then depend on it. The version is the checkout's own (`version` in
+`revenuehog-android/build.gradle.kts`), which can be ahead of the latest tag:
 
 ```sh
 cd ~/code/parra/revenue-hog-sdks/kotlin && ./gradlew :revenuehog-android:publishToMavenLocal
@@ -147,7 +148,7 @@ cd ~/code/parra/revenue-hog-sdks/kotlin && ./gradlew :revenuehog-android:publish
 
 ```kotlin
 // settings.gradle.kts / repositories: add mavenLocal()
-implementation("com.revenuehog:revenuehog-android:<latest tag>")
+implementation("com.revenuehog:revenuehog-android:<version of the checkout>")
 ```
 
 If no checkout exists and cloning is unwanted, fall back to the raw HTTP
