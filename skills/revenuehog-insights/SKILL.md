@@ -130,10 +130,9 @@ the authority: it can carry tools this page does not describe yet.
     also opens from notifications and links (with utm campaigns), sign-ins,
     users with a widget, ways out of the app and reinstalls, and in apps that
     ask for it screens, launch time, crashes and copies. Arguments: `app`,
-    `days` (1 to 365, default 30), `name` (one event, or `rh_session`, or
-    `rh_widgets`, for a daily series), `includeSandbox` (default false).
-    `null` means not recorded, never zero, and `notRecording` lists the apps
-    that need the SDK update.
+    `days` (1 to 365, default 30), `name` (one event, or `rh_session`, for a
+    daily series), `includeSandbox` (default false). `null` means not known,
+    never zero, and `notRecording` lists the apps that need the SDK update.
 20. **`rh_user_retention`** (read) answers "do new users come back": cohorts
     of users by the day or week of their first app open, with the share of
     each cohort that returned on day 1, 3, 7, 14 and 30. Arguments: `app`,
@@ -440,12 +439,20 @@ rh_automatic_events { "app": "com.example.app", "name": "rh_review_prompt_shown"
 - `notifications` and `links`: opens of the app, not notifications sent or
   taps on a link. `cold` ones started the app. `links.campaigns` and
   `links.sources` are utm tags. Clicks are in `rh_link_analytics`.
+  `notifications.unknown` came from an app that did not say who sent them.
 - `signIn`: `finished` means the provider sent the person back, not that the
   app let them in. Compare providers by finished against cancelled.
-- `widgets`: `using` of `known`. More sessions among people with a widget do
-  not prove that the widget causes them: regulars add widgets.
+- `widgets`: `using` of `known`, by the last 7 days each user came. More
+  sessions among people with a widget do not prove that the widget causes
+  them: regulars add widgets.
 - `screens`, `launchTime`, `stability` and `copies` are null until the app
-  asks for them in its code. `stability` counts, it has no stack traces.
+  asks for them in its code. `screens` has the 50 that most users saw. A
+  screen with many `exits` can be where the job is done, so compare it with
+  its `views` before calling it a problem. `slowMs` is null below 10 users.
+  `stability` counts, it has no stack traces.
+- A group that is null although the app has the SDK is switched off (`off`)
+  or needs a line of code: on Android the rating prompt, sign-ins and the
+  subscription settings, and purchases on both platforms.
 
 **Do new users come back?** The user retention tool. Read `average` for the
 headline and the cohort rows for the trend:
