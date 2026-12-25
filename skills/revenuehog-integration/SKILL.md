@@ -423,7 +423,9 @@ widgets, ways out of the app and reinstalls. Check these while you wire it:
   privacy, help and pricing links. No other address is ever sent.
 - A sign-in in a web view or another app needs
   `RevenueHog.signInFinished(.google, .finished)`. Apple's sheet, passkeys and
-  the system's web sheet need no line.
+  the system's web sheet need no line. With a sign-in service like Auth0, add
+  it all the same: the SDK only sees the service, and the line names the
+  provider without counting twice.
 - `screens`, `launchTime`, `stability` and `copies` are off. Offer them, do
   not switch them on by yourself: `stability` and `launchTime` change the
   app's privacy answers and manifest (see the table above). Switch on with
