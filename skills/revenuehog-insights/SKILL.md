@@ -430,8 +430,9 @@ rh_automatic_events { "app": "com.example.app", "name": "rh_review_prompt_shown"
   `secondsPerDay` on the days they came, and `secondsPerSession`. `coldPct` is
   the share of a user's sessions that began with the app closed. The other
   numbers are sums over everybody.
-- `purchases`: `cancelledPct` is null when the app does not report that a
-  sheet opens. Quote the count of cancelled purchases then, and point to
+- `purchases`: `started` and the restores are null until the app reports the
+  first one, and `cancelledPct` while it does not report every sheet that
+  opens. Quote the count of cancelled purchases then, and point to
   `purchaseStarted` in the SDK docs. Finished purchases are in `rh_query`.
 - `permissions`: users, each once with the last answer.
 - The groups from here on need SDK 0.12.0: `users.coveredMore` is how many of
@@ -451,8 +452,8 @@ rh_automatic_events { "app": "com.example.app", "name": "rh_review_prompt_shown"
   its `views` before calling it a problem. `slowMs` is null below 10 users.
   `stability` counts, it has no stack traces.
 - A group that is null although the app has the SDK is switched off (`off`)
-  or needs a line of code: on Android the rating prompt, sign-ins and the
-  subscription settings, and purchases on both platforms.
+  or needs a line of code: purchases, notifications, sign-ins and the
+  subscription settings on both platforms, and the rating prompt on Android.
 
 **Do new users come back?** The user retention tool. Read `average` for the
 headline and the cohort rows for the trend:
