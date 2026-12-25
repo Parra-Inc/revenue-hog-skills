@@ -218,10 +218,23 @@ Once the package is added:
      default `.warn` is right for release.
 
    Wire `identify(userId:)` at login and `reset()` at logout only when the
-   app has accounts (see the anonymous-then-login pattern below). Check
-   whether the app or its backend gives guests an ID of its own. Never call
-   `identify` with that one: only the SDK's `$anon_` ID is merged, so the
-   guest and the account after it would be two users.
+   app has accounts (see the anonymous-then-login pattern below). Then check
+   whether people have an ID in this app before they sign in: an anonymous
+   account of Firebase or Supabase, a guest record of the app's backend, the
+   ID of a purchase library. If so, from 0.13.0 on:
+   - Say that the ID is a guest's: `identify(userId: guestId, isGuest: true)`,
+     Kotlin `identify(guestId, isGuest = true)`, React Native
+     `identify(guestId, { isGuest: true })`. The guest and the account after it
+     then stay one user.
+   - Firebase's anonymous accounts are recognized without it, except in a React
+     Native app with the JavaScript SDK (`firebase/auth`). Pass
+     `isGuest: user.isAnonymous` there.
+   - If the account keeps the guest's ID (Supabase, a linked Firebase account),
+     call `identify` again after the sign-in, without `isGuest`.
+   - Never call `reset()` when a guest signs in, only when somebody signs out.
+
+   Before 0.13.0, never call `identify` with a guest's ID: the guest and the
+   account after it would be two users.
 2. **Add the App Attest entitlement.** Set
    `com.apple.developer.devicecheck.appattest-environment` to `production` in
    the app target's entitlements. Three cases:
@@ -602,7 +615,10 @@ shallow-merge into what is stored, device fields update, last-seen bumps.
 `appUserId` and `bundleId` are required. `platform` is `ios` or `android`;
 Android callers must always send it, or the server looks only for App Store
 apps. `anonymousAppUserId` (on the first identify after login) merges the
-anonymous user into the real one. `attributes` must be a flat JSON object
+anonymous user into the real one. `previousAppUserId` does the same with a
+guest who had an ID of the app's own. It works only together with the
+`anonymousAppUserId` that guest was first reported with, and only until
+another install reports the guest. `attributes` must be a flat JSON object
 of at most 8,192 characters serialized.
 
 `POST /api/sdk/v1/attribute`: link a store transaction to that user.
