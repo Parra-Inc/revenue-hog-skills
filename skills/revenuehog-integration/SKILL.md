@@ -218,7 +218,10 @@ Once the package is added:
      default `.warn` is right for release.
 
    Wire `identify(userId:)` at login and `reset()` at logout only when the
-   app has accounts (see the anonymous-then-login pattern below).
+   app has accounts (see the anonymous-then-login pattern below). Check
+   whether the app or its backend gives guests an ID of its own. Never call
+   `identify` with that one: only the SDK's `$anon_` ID is merged, so the
+   guest and the account after it would be two users.
 2. **Add the App Attest entitlement.** Set
    `com.apple.developer.devicecheck.appattest-environment` to `production` in
    the app target's entitlements. Three cases:
