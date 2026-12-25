@@ -235,6 +235,15 @@ Once the package is added:
 
    Before 0.13.0, never call `identify` with a guest's ID: the guest and the
    account after it would be two users.
+
+   With **Identity verification** on (the app's page in RevenueHog, under
+   **Settings, SDK data**), pass what the app's own server signed the ID with,
+   from 0.13.0 on: `identify(userId: id, userHash: hash)`, Kotlin
+   `identify(id, hash)`, React Native `identify(id, { userHash: hash })`. An
+   Android app reports no user without it, and neither does a simulator. The
+   hash comes from the server at login: never compute it in the app, because the
+   secret must not be in there. When it is off, leave it off until the users have
+   a version of the app that passes the hash.
 2. **Add the App Attest entitlement.** Set
    `com.apple.developer.devicecheck.appattest-environment` to `production` in
    the app target's entitlements. Three cases:
@@ -440,6 +449,9 @@ widgets, ways out of the app and reinstalls. Check these while you wire it:
 - `ownPages: ["example.com/terms", "help.example.com"]` in the options tells
   the app's own web pages apart when it opens them. Look for its terms,
   privacy, help and pricing links. No other address is ever sent.
+- When `rh_link_domains_list` names a domain for this app, its short links open
+  the app on iOS only with `applinks:<domain>` in the Associated Domains
+  entitlement. From 0.13.0 on the SDK reports those taps by itself.
 - A sign-in in a web view or another app needs
   `RevenueHog.signInFinished(.google, .finished)`. Apple's sheet, passkeys and
   the system's web sheet need no line. With a sign-in service like Auth0, add
@@ -618,8 +630,9 @@ apps. `anonymousAppUserId` (on the first identify after login) merges the
 anonymous user into the real one. `previousAppUserId` does the same with a
 guest who had an ID of the app's own. It works only together with the
 `anonymousAppUserId` that guest was first reported with, and only until
-another install reports the guest. `attributes` must be a flat JSON object
-of at most 8,192 characters serialized.
+another install reports the guest. `userHash` is needed without a device token
+while the app has identity verification on. `attributes` must be a flat JSON
+object of at most 8,192 characters serialized.
 
 `POST /api/sdk/v1/attribute`: link a store transaction to that user.
 

@@ -455,6 +455,24 @@ rh_automatic_events { "app": "com.example.app", "name": "rh_review_prompt_shown"
   or needs a line of code: purchases, notifications, sign-ins and the
   subscription settings on both platforms, and the rating prompt on Android.
 
+**Which short links and campaigns work?** The link tools, not `rh_query`.
+Start with the totals, then put the channels of one campaign side by side:
+
+```json
+rh_links_summary { "days": 30 }
+rh_link_analytics { "groupBy": "top_links", "days": 30 }
+rh_campaign_compare { "campaign": "Spring sale", "days": 30 }
+```
+
+- `clicks` come from browsers, without bots.
+- `openedInApp` counts taps by people who have the app, where the phone opened
+  it right away and no browser saw the tap. They are not in `clicks`: quote the
+  two side by side, and never compare their sum with clicks from before. Only
+  links on a domain of the workspace's own can have them, and the app needs SDK
+  0.13.0, so a zero does not mean that nobody with the app tapped.
+- `installs`, `trials`, `paid` and `revenueUsd` only cover people who could be
+  traced to a link. Call them a lower bound.
+
 **Do new users come back?** The user retention tool. Read `average` for the
 headline and the cohort rows for the trend:
 
