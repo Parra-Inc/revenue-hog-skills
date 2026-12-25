@@ -415,6 +415,9 @@ widgets, ways out of the app and reinstalls. Check these while you wire it:
 - `configure()` runs while the app launches (the `init` of the `App`, or
   `didFinishLaunchingWithOptions`). Later, it misses the notification or link
   that started the app.
+- An app without scenes, or with a notification delegate that only passes its
+  calls on to another object, reports what opened it:
+  `RevenueHog.openedFromLink(url)` and `RevenueHog.notificationOpened(response)`.
 - `ownPages: ["example.com/terms", "help.example.com"]` in the options tells
   the app's own web pages apart when it opens them. Look for its terms,
   privacy, help and pricing links. No other address is ever sent.
@@ -441,7 +444,10 @@ From 0.12.0 on, two more moments need a line there: `signInFinished('google',
 'finished')` when a sign-in on Android ends, and `notificationOpened` when a
 notification opens the app that the SDK cannot see: one the app built itself
 on Android, or one from a library other than `expo-notifications` in React
-Native (`notificationOpened({ remote: true })`).
+Native (`notificationOpened({ remote: true })`). An Android activity that does
+not extend one of AndroidX's needs two lines in `onNewIntent`:
+`openedFromLink(intent.data)`, and `notificationOpened(remote = true)` when the
+intent has the extra `google.message_id`, which marks a push from Firebase.
 
 The dashboard page of the app has a switch for each group, and the MCP tool
 `rh_automatic_events` reads the numbers.
