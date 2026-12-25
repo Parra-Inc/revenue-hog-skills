@@ -457,11 +457,29 @@ not extend one of AndroidX's needs two lines in `onNewIntent`:
 `openedFromLink(intent.data)`, and `notificationOpened(remote = true)` when the
 intent has the extra `google.message_id`, which marks a push from Firebase.
 
-In React Native, `MainActivity` on Android calls `setIntent(intent)` in
-`onNewIntent`, after `super`. Without it, a link or push that opens the app
-again after the system ended it in the background is missed, because it
-arrives before JavaScript runs. With an `android` folder that Expo generates,
-use a config plugin (`withMainActivity`).
+In React Native, `MainActivity` on Android has to keep a link or push that
+opens the app again after the system ended it in the background. It arrives
+before JavaScript runs, so the SDK misses it, and the app itself opens on its
+first screen instead of the link's:
+
+```kotlin
+private var wasOnScreen = false
+
+override fun onNewIntent(intent: Intent) {
+  super.onNewIntent(intent)
+  if (!wasOnScreen) setIntent(intent)
+}
+
+override fun onResume() {
+  super.onResume()
+  wasOnScreen = true
+}
+```
+
+Keep the check: without it `Linking.getInitialURL()` changes its answer with
+every later link. With an `android` folder that Expo generates, use a config
+plugin (`withMainActivity`). Test it with a release build and `adb shell am
+kill <package>` while the app is in the background.
 
 The dashboard page of the app has a switch for each group, and the MCP tool
 `rh_automatic_events` reads the numbers.
