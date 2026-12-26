@@ -82,7 +82,7 @@ one yourself:
 /revenuehog-insights
 ```
 
-No API key is involved. Apps authenticate with App Attest or by bundle ID,
+No API key is involved. Apps authenticate with App Attest, Play Integrity or by bundle ID,
 the experiments terminal signs in with a device flow you approve in a
 browser, and the MCP uses OAuth or a personal access token.
 

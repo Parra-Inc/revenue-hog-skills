@@ -148,7 +148,7 @@ the authority: it can carry tools this page does not describe yet.
 ## Managing feedback API keys
 
 RevenueHog can collect feedback from any of your apps. An app using the
-RevenueHog SDK needs no key (iOS authenticates via App Attest), but an app that
+RevenueHog SDK needs no key (installs verify with App Attest or Play Integrity), but an app that
 forwards feedback from its own backend, a web feedback form, or a shared server
 authenticates with a server-to-server API key shaped `rh_live_…` (or `rh_test_…`
 for test writes), sent as `Authorization: Bearer rh_live_…` to the feedback API.

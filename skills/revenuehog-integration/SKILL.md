@@ -1,6 +1,6 @@
 ---
 name: revenuehog-integration
-description: 'Wire the RevenueHog client integration into an iOS, React Native or Android app: identify + attribute + signpost events + churn survey + in-app feedback + server-driven paywall SKUs against the live /api/sdk/v1 endpoints, so purchases link to your own user IDs, onboarding steps feed the funnel, and the paywall offer set is dashboard-editable and A/B testable. Also covers the privacy manifest, App Store privacy answers and privacy policy the SDK requires. Keyless: no API key exists; iOS apps authenticate via App Attest. Use when the user says "/revenuehog-integration", "add RevenueHog to this app", "integrate RevenueHog", "wire up RevenueHog attribution", "link purchases to my users", "instrument onboarding steps", "add a churn survey", "add in-app feedback", "make my paywall products server-driven", or has just created an app and wants revenue attribution set up.'
+description: 'Wire the RevenueHog client integration into an iOS, React Native or Android app: identify + attribute + signpost events + churn survey + in-app feedback + server-driven paywall SKUs against the live /api/sdk/v1 endpoints, so purchases link to your own user IDs, onboarding steps feed the funnel, and the paywall offer set is dashboard-editable and A/B testable. Also covers the privacy manifest, App Store privacy answers and privacy policy the SDK requires. Keyless: no API key exists; installs verify themselves with App Attest on iOS and Play Integrity on Android. Use when the user says "/revenuehog-integration", "add RevenueHog to this app", "integrate RevenueHog", "wire up RevenueHog attribution", "link purchases to my users", "instrument onboarding steps", "add a churn survey", "add in-app feedback", "make my paywall products server-driven", or has just created an app and wants revenue attribution set up.'
 user_invocable: true
 model: opus
 ---
@@ -34,20 +34,29 @@ latest tag. If this skill and the README disagree, the README wins.
 
 Do not ask the user for a key; none exists. Auth works two ways:
 
-- **Attested (iOS, via the Swift SDK):** the SDK enrolls each install with
-  App Attest. Apple signs a statement that the caller is the genuine app,
-  RevenueHog matches the attested `teamId.bundleId` against the App Store
-  Connect data it already has, and issues the device a private `dt_` token.
-  Fully automatic; nothing to configure in any dashboard. If the server does
-  not know the bundle ID yet (`/attest` answers `404`), the Swift SDK waits
-  24 hours before trying again, so a brand-new app can read unverified for
-  a day.
+- **Attested (all three SDKs; React Native and Android from 0.7.0):** the SDK
+  enrolls each install once, with App Attest on iOS and Play Integrity on
+  Android. RevenueHog matches the result against the store data it already
+  has and issues the device a private `dt_` token. There is no key to copy.
+  What it needs:
+  - iOS: a physical device and the App Attest entitlement (development builds
+    enroll too).
+  - Android: the build Google Play distributes, on a genuine device, and the
+    app connected to RevenueHog as a Google Play app. Debug and sideloaded
+    builds never enroll.
+  - React Native: the SDK's native module in the binary, so not Expo Go, and
+    a new native build after installing it.
+
+  If the server does not know the app yet (`/attest` answers `404`), the SDK
+  waits 24 hours before trying again, so a brand-new app can read unverified
+  for a day.
 - **Unattested (everything else):** requests with no Authorization header are
   accepted when the `bundleId` maps to exactly one connected RevenueHog app,
   and the data is labeled **unverified** in the dashboard. This is the mode
-  for React Native, Android, the simulator, and raw HTTP calls. On iOS,
-  including the StoreKit 2 signed transaction (`jws`) in an attribute call
-  upgrades that purchase link to verified even without attestation.
+  for simulators, emulators, Expo Go, installs that could not enroll, and raw
+  HTTP calls. On iOS, including the StoreKit 2 signed transaction (`jws`) in
+  an attribute call upgrades that purchase link to verified even without
+  attestation.
 
 ## Before writing code
 
@@ -78,15 +87,24 @@ Do not ask the user for a key; none exists. Auth works two ways:
 
 The Swift package installs from the public `Parra-Inc/revenue-hog-sdks`
 GitHub repo and the React Native package from npm. The Android artifact is
-not on Maven Central yet, so it installs from a local checkout.
+not on Maven Central yet, so it is built from the repo. All three share one
+version number. Find the newest release first:
+
+```sh
+git ls-remote --tags --refs --sort=-v:refname https://github.com/Parra-Inc/revenue-hog-sdks | head -1
+```
+
+Keep the `--sort`: without it the tags come sorted as text, with 0.9.0 after
+0.13.0. Do not go by GitHub's "Latest" release either, it can be behind the
+tags.
+
+**Already installed?** Raise the version the project declares, not only the
+lockfile, then read `CHANGELOG.md` from the old version to the new one. With
+npm, `^0.9.0` never reaches 0.10.0, so install `@latest`.
 
 **Swift (SPM).** The repo root is the package (`Package.swift` lives at the
 top level and points into `swift/`). Pin the latest release tag, not
-`main`, so an app build never changes under it:
-
-```sh
-git ls-remote --tags https://github.com/Parra-Inc/revenue-hog-sdks | tail -3
-```
+`main`, so an app build never changes under it.
 
 - Xcode: File → Add Package Dependencies →
   `https://github.com/Parra-Inc/revenue-hog-sdks`, product `RevenueHog`,
@@ -129,29 +147,44 @@ git ls-remote --tags https://github.com/Parra-Inc/revenue-hog-sdks | tail -3
 **React Native.** Install from npm:
 
 ```sh
-npm install @revenuehog/react-native
+npm install @revenuehog/react-native@latest
 ```
+
+It needs React Native 0.74 or later, and from 0.7.0 it contains native code:
+
+- Expo: `npx expo prebuild`, then a new development or EAS build. No config
+  plugin is needed. Set `ios.entitlements` in `app.json` to
+  `{ "com.apple.developer.devicecheck.appattest-environment": "production" }`.
+- Bare: `cd ios && pod install`, add the App Attest capability to the app
+  target, and rebuild both apps.
+- Android needs `minSdkVersion` 23.
+- Production needs `@react-native-async-storage/async-storage` or a storage
+  adapter of the app's own. Without one every launch is a new user.
 
 To use changes that are on `main` but not released yet, build a local
 checkout instead (`dist/` is not committed) and install it with
 `npm install file:../revenue-hog-sdks/react-native`.
 
-Import as `@revenuehog/react-native`. Works in Expo Go (pure JS).
+Import as `@revenuehog/react-native`. It still runs in Expo Go, unverified and
+without some of the automatic events.
 
-**Android (Gradle).** Publish to the local Maven repo from the checkout,
-then depend on it. The version is the checkout's own (`version` in
-`revenuehog-android/build.gradle.kts`), which can be ahead of the latest tag:
+**Android (Gradle).** Publish the newest tag to the local Maven repo from a
+clean clone, then depend on it. An existing checkout can have unreleased code
+under the same version number. The build needs the Android SDK
+(`ANDROID_HOME`) and Java 11 or later:
 
 ```sh
-cd ~/code/parra/revenue-hog-sdks/kotlin && ./gradlew :revenuehog-android:publishToMavenLocal
+dir=$(mktemp -d)
+git clone --depth 1 --branch <latest tag> https://github.com/Parra-Inc/revenue-hog-sdks "$dir"
+(cd "$dir/kotlin" && ./gradlew :revenuehog-android:publishToMavenLocal)
 ```
 
 ```kotlin
 // settings.gradle.kts / repositories: add mavenLocal()
-implementation("com.revenuehog:revenuehog-android:<version of the checkout>")
+implementation("com.revenuehog:revenuehog-android:<latest tag>")
 ```
 
-If no checkout exists and cloning is unwanted, fall back to the raw HTTP
+If cloning is unwanted, fall back to the raw HTTP
 path below: it is the same wire contract.
 
 ## Integrating the Swift package (attested path)
@@ -340,7 +373,7 @@ Once the package is added:
    Attest on the App ID and regenerate profiles, and offer to do it via the
    App Store Connect API (`bundleIds` capability endpoints) with the org's
    existing key (the `asc` CLI can do this). Then run the project's unit
-   tests, so the test guard from step 1 is proven.
+   tests: the SDK stays off in them (step 1).
 7. **Update the privacy declarations** (next section). An SDK that collects
    data without matching privacy answers is an App Review rejection risk.
 8. **Commit the integration** once the build is green, unless the project's
@@ -598,7 +631,7 @@ it when the paywall offers more than one product or the user wants to A/B
 test the offer set. Use the `revenuehog-paywall` skill to audit and move an
 existing paywall; the contract is summarized further down.
 
-## Raw HTTP (unattested path: RN, Android, or no package yet)
+## Raw HTTP (unattested path: when the app cannot use an SDK)
 
 Write the calls directly. Say plainly in your summary that this data will
 show as **unverified** in the dashboard until the app adopts an attested SDK;
@@ -845,7 +878,8 @@ codesign -d --entitlements - <App>.xcarchive/Products/Applications/<App>.app | g
 Then run a DEBUG build on a physical device with `logLevel: .debug` and
 watch for `[revenuehog]` lines: enrollment, the open ping, any event batch.
 A request that succeeds logs nothing, so silence after enrollment is good.
-The simulator always runs unattested.
+Simulators, emulators and Android debug builds always run unattested: check
+Android with a build from a Google Play testing track.
 
 Then have the user open the RevenueHog dashboard → Customers (or query it
 with the RevenueHog MCP, `rh_query`). A customer that came through
@@ -853,7 +887,8 @@ attribution shows their real user id (or the anonymous id) and reads
 `sdk identify` as its attribution source, instead of an anonymous
 `customer_…` handle reading `organic / app store`. Attested SDK traffic
 carries a VERIFIED badge (the Settings → SDK devices card lists the
-enrollment); quarantined traffic reads UNVERIFIED: expected on simulator and
+enrollment); quarantined traffic reads UNVERIFIED: expected on simulators,
+emulators, in Expo Go, in Android builds that did not come from Google Play and
 for raw-HTTP integrations, and for up to a day on a brand-new app. Sandbox
 and TestFlight purchases are hidden unless sandbox data is enabled in the
 dashboard settings. If the customer still says organic, the
@@ -866,4 +901,5 @@ check it character by character.
 End with what was wired, what was deliberately left off (and why), the
 privacy answers that changed and whether they are published, any dashboard
 setup still needed (a churn survey to configure, a paywall to define), and
-that customers read unverified on the simulator by design.
+that customers read unverified on simulators, emulators and Android debug
+builds by design.
