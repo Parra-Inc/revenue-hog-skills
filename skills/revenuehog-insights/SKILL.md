@@ -238,6 +238,10 @@ rh_query {
 }
 ```
 
+`roas` counts only purchases linked to an ad. Null means not measured (or less
+than $10 of ad spend), never zero: say so, and do not replace it with
+`blendedRoas`. When a note says that an app is estimated, say that too.
+
 **Why did revenue drop?** Ask for proceeds against the prior period, broken down
 by the axis you suspect, so the biggest negative delta names the culprit. Start
 by app, then repeat proceeds alone with `dimension: "country"` or `"product"` to
@@ -267,11 +271,12 @@ rh_query {
 ```
 
 **Which acquisition source pays back?** Attribution measures broken down by
-campaign, filtered to one app, ranked by the lowest CAC:
+campaign, filtered to one app, ranked by the lowest CAC. An app's sales cannot
+be split between its campaigns, so `blendedRoas` belongs in a query by app:
 
 ```json
 rh_query {
-  "measures": ["adSpend", "installs", "cac", "roas", "blendedRoas", "payback"],
+  "measures": ["adSpend", "installs", "cac", "roas", "payback"],
   "dimension": "campaign",
   "timeRange": "90d",
   "filters": [{ "field": "app", "op": "eq", "value": "com.example.app" }],
@@ -597,11 +602,15 @@ spend before the cut), `units`, `refunds`. Subscriptions: `mrr`, `arr`,
 Store performance: `impressions`, `pageViews`, `downloads`, `redownloads`,
 `sessions`, `deletions`, `crashes`, `avgRating`. Paid acquisition: `adSpend`,
 `adImpressions`, `adTaps`, `installs`, `roas`, `blendedRoas`, `cac`,
-`blendedCac`, `payback`. `roas`, `cac` and `payback` count only ad-attributed
-proceeds and customers; the blended pair divides by everything, organic
-included. Users and usage (from the RevenueHog SDK): `users` (everyone who has
-opened the app), `newUsers` (first opens in the window), `activeUsers`
-(distinct users who opened it in the window), `dau`, `wau`, `mau`,
+`blendedCac`, `payback`. `roas`, `cac` and `payback` count only purchases
+linked to an ad, on the days when they could be linked. Null there means not
+measured, or less than $10 of ad spend; a real zero is 0. The notes in the
+answer name the apps that are not measured and those that are estimated. The
+blended pair sets the same spend against everything the advertised apps earned
+or won on the App Store, organic included, and is null by campaign. Never call
+`blendedRoas` ROAS. Users and usage (from the RevenueHog SDK): `users`
+(everyone who has opened the app), `newUsers` (first opens in the window),
+`activeUsers` (distinct users who opened it in the window), `dau`, `wau`, `mau`,
 `payingUsers` (users with an attributed purchase), `payingUserRate`
 (`payingUsers` over `users`, percent) and `arpu` (MRR over MAU).
 
@@ -637,14 +646,15 @@ Not every measure splits every way. What each measure supports:
 - `country` and `product`: the revenue measures only (`proceeds`, `gross`,
   `units`, `refunds`).
 - `campaign`: the paid acquisition measures only (`adSpend`, `adImpressions`,
-  `adTaps`, `installs`, `roas`, `blendedRoas`, `cac`, `blendedCac`, `payback`).
+  `adTaps`, `installs`, `roas`, `cac`, `payback`). `blendedRoas` and
+  `blendedCac` are null there.
 - `date`: a time series instead of a single total, for measures that support
   series (bucket size from `granularity`: `day`, `week` or `month`; week and
   month rows are labeled by the bucket's first day). `arr`,
   `arpu`, `arppu`, `newMrr`, `churnedMrr`, `churnRate`, `renewalRate`,
-  `trialConversion`, `avgRating`, `adImpressions`, `adTaps`, `roas`, `cac` and
-  `payback` have no series, and neither does `payingUserRate`. The other
-  seven user measures have one.
+  `trialConversion`, `avgRating`, `adImpressions`, `adTaps`, `roas`,
+  `blendedRoas`, `cac`, `blendedCac` and `payback` have no series, and neither
+  does `payingUserRate`. The other seven user measures have one.
 
 Asking for an unsupported split returns an error naming the allowed
 dimensions, so split the query when measures disagree. `rh_meta schema` lists
