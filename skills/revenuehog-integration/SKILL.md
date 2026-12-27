@@ -196,9 +196,9 @@ Once the package is added:
    For an app with no accounts, this line plus the entitlement IS the core
    integration: the SDK handles the anonymous id, enrollment, automatic
    StoreKit 2 attribution with the signed-transaction JWS (from
-   `Transaction.updates` and current entitlements at launch), the daily
-   open ping, and offline queueing. The purchase code needs no changes
-   beyond step 5.
+   `Transaction.updates`, and from what the person owns at launch and, from
+   0.14.0 on, whenever the app becomes active), the daily open ping, and
+   offline queueing. The purchase code needs no changes beyond step 5.
 
    ```swift
    var options = Options()
@@ -328,8 +328,12 @@ Once the package is added:
    `RevenueHog`. The
    32-name budget is then visible in one place, tests can check the names,
    and a later SDK change touches one file.
-5. **Pass the install ID as `appAccountToken`** on every StoreKit purchase,
-   so App Store server notifications carry it:
+5. **Let every purchase find its Apple Ads install.** From 0.14.0 on the SDK
+   reports the install with each purchase, so an app that needs
+   `appAccountToken` for its own ID keeps it and loses nothing. There is
+   nothing to add. Only an app that stays on an older version passes the
+   install ID as `appAccountToken` on every StoreKit purchase, so App Store
+   server notifications carry it:
 
    ```swift
    var options: Set<Product.PurchaseOption> = []
@@ -340,11 +344,20 @@ Once the package is added:
    ```
 
    If the app already sends its own `appAccountToken` (an account UUID),
-   keep it: do not overwrite an existing server-side contract. If it sends
-   a locally minted install UUID only, prefer RevenueHog's and keep the
-   old one as the fallback when the SDK is off (tests, before configure).
-   Purchases made through SwiftUI's `PurchaseAction` take the same
-   options set.
+   keep it and update the SDK: never overwrite an existing server-side
+   contract. If an app on an older version sends a locally minted install
+   UUID only, prefer RevenueHog's and keep the old one as the fallback when
+   the SDK is off (tests, before configure). Purchases made through
+   SwiftUI's `PurchaseAction` take the same options set. An app that passes
+   the install ID already leaves it in: the purchase is linked at once then,
+   before the app has reported anything.
+
+   Look for consumables. StoreKit forgets one as soon as it is finished, so
+   the SDK never sees a consumable that the app buys with
+   `product.purchase()` and finishes at once. Buy it with
+   `RevenueHog.purchase`, which reports it from 0.14.0 on, or call
+   `RevenueHog.attributePurchase` with the original transaction ID, the
+   product ID and the `jwsRepresentation` before `finish()`.
 
    From 0.11.0, buy with `RevenueHog.purchase(product, options: options)`
    and restore with `RevenueHog.restorePurchases()` instead of
@@ -690,6 +703,12 @@ signed ids replace the ones in the body. Transactions from Xcode StoreKit
 testing never verify. On Android send the Play purchase token in
 `originalTransactionId`.
 
+On iOS, `/identify`, `/open` and `/attribute` also take an `installId`, a UUID
+and the same one as in `/adservices` and `/paywall`. With it a purchase finds
+the Apple Ads install it came from, whatever the app passes as
+`appAccountToken`. The server keeps it only with proof, such as a device token
+or a `jws` that verifies.
+
 `POST /api/sdk/v1/open` with `{ appUserId, bundleId, platform, osVersion,
 deviceModel, locale }` once per device per UTC day makes non-paying users
 show up as customers. Optional fields feed the Audience view: `appVersion`,
@@ -775,10 +794,10 @@ are the contract, not suggestions:
 - **Mint `installId` once per install** and persist it in the strongest
   storage available: iOS Keychain with `kSecAttrSynchronizable` false and
   ThisDeviceOnly accessibility (iCloud sync would clone it across devices),
-  `SharedPreferences` on Android, `AsyncStorage` in RN. It exists only so
-  experiment assignment sticks to the device. Raw-HTTP callers that cannot
-  mint one may repeat `appUserId` as `installId` (documented as degraded
-  stickiness).
+  `SharedPreferences` on Android, `AsyncStorage` in RN. Experiment
+  assignment sticks to it, and a purchase finds its Apple Ads install by it.
+  Raw-HTTP callers that cannot mint one may repeat `appUserId` as
+  `installId` (documented as degraded stickiness).
 - **Cache per entitlement for `ttlSeconds`, serve stale on failure**, and
   invalidate the cache whenever `appUserId` changes (login/logout) so the
   next fetch links the new id to the assignment. Fetch when the paywall is
