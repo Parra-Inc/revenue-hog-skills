@@ -85,9 +85,9 @@ the authority: it can carry tools this page does not describe yet.
     translations and store-reason mappings.
 13. **`rh_churn_other_categorize`** (write) assigns Other answers to a category
     in bulk. Only when the user asks; never on your own.
-14. **`rh_discover_apps`** (write, owner/admin) checks App Store Connect for
-    apps the org does not have yet and imports them, exactly like the mobile
-    "Check now" button. Rate limited to once a minute per org.
+14. **`rh_discover_apps`** (write, owner/admin) checks App Store Connect and
+    Google Play for apps the org does not have yet and imports them, exactly
+    like the mobile "Check now" button. Rate limited to once a minute per org.
 15. **`rh_connect_app`** (write, owner/admin) connects one app by `bundleId`,
     for example right after `asc web apps create`. Idempotent: an app already
     connected comes back with `isNew: false`. Errors if App Store Connect
