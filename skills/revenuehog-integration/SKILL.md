@@ -269,14 +269,20 @@ Once the package is added:
    Before 0.13.0, never call `identify` with a guest's ID: the guest and the
    account after it would be two users.
 
+   When the product has several apps, such as one for iOS and one for Android,
+   they are one project in RevenueHog. Call `identify` with the same ID in all of
+   them: somebody who uses two of them is then one user.
+
    With **Identity verification** on (the app's page in RevenueHog, under
    **Settings, SDK data**), pass what the app's own server signed the ID with,
    from 0.13.0 on: `identify(userId: id, userHash: hash)`, Kotlin
    `identify(id, hash)`, React Native `identify(id, { userHash: hash })`. An
    Android app reports no user without it, and neither does a simulator. The
    hash comes from the server at login: never compute it in the app, because the
-   secret must not be in there. When it is off, leave it off until the users have
-   a version of the app that passes the hash.
+   secret must not be in there. All apps of a project use the same secret, so
+   the server signs for each of them the same way, and each app has its own
+   switch. When it is off, leave it off until the users have a version of the
+   app that passes the hash.
 2. **Add the App Attest entitlement.** Set
    `com.apple.developer.devicecheck.appattest-environment` to `production` in
    the app target's entitlements. Three cases:
@@ -552,8 +558,9 @@ every later link. With an `android` folder that Expo generates, use a config
 plugin (`withMainActivity`). Test it with a release build and `adb shell am
 kill <package>` while the app is in the background.
 
-The dashboard page of the app has a switch for each group, and the MCP tool
-`rh_automatic_events` reads the numbers.
+The app's **Automatic events** page in the dashboard has a switch for each group,
+which counts for all apps of its project, and the MCP tool `rh_automatic_events`
+reads the numbers.
 
 **Funnel events (`track`).**
 
@@ -600,8 +607,9 @@ since every call is a request. No PII.
 
 **Churn survey (`presentChurnSurvey`).** Configure the survey first in the
 dashboard (Retention → Churn survey): without it the SDK gets
-`show: false, reason: not_configured` and shows nothing. Then, for the
-app's own "Manage subscription" button, await the survey before opening
+`show: false, reason: not_configured` and shows nothing. All apps of a project
+share one survey, so check whether another app has set it up already. Then, for
+the app's own "Manage subscription" button, await the survey before opening
 Apple's sheet:
 
 ```swift
@@ -900,7 +908,7 @@ A request that succeeds logs nothing, so silence after enrollment is good.
 Simulators, emulators and Android debug builds always run unattested: check
 Android with a build from a Google Play testing track.
 
-Then have the user open the RevenueHog dashboard → Customers (or query it
+Then have the user open the RevenueHog dashboard → Users (or query it
 with the RevenueHog MCP, `rh_query`). A customer that came through
 attribution shows their real user id (or the anonymous id) and reads
 `sdk identify` as its attribution source, instead of an anonymous

@@ -37,6 +37,19 @@ If tools are not available, the connector is not attached yet: tell the user to
 add it (OAuth) or set the bearer token (headless), and stop there. Do not invent
 numbers.
 
+## Projects and apps
+
+A **project** is one product as its customers know it, with all of its apps: its
+App Store app, its Google Play app and its website. An **app** is one of those.
+Most projects have a single app.
+
+- `rh_meta` with the topic `projects` lists every project with its `projectId` and
+  its apps. Look there first when the user names a product.
+- A question about a product is about its project: filter or break down by
+  `project`. Use `app` to compare the stores of one product.
+- `rh_query` takes project IDs in a filter. Tools that take a `project` argument
+  accept its ID or its name, and answer for all of its apps together.
+
 ## The tools
 
 Most tools are read-only; each write is marked. The server's own tool list is
@@ -65,10 +78,11 @@ the authority: it can carry tools this page does not describe yet.
    and amounts, plus per-app payout lines.
 6. **`rh_meta`** describes the layer itself. Topic `schema` returns the live
    measure and dimension catalog, `glossary` returns the metric formulas,
-   `freshness` returns the last-synced date per pipeline, and `apps` lists every
-   app with its `appId`, store, versions per platform and whether its store
-   still has it. Call `rh_meta schema` whenever you are unsure a measure or
-   dimension exists rather than guessing.
+   `freshness` returns the last-synced date per pipeline, `projects` lists every
+   project with its apps, and `apps` lists every app with its `appId`, project,
+   store, versions per platform and whether its store still has it. Call
+   `rh_meta schema` whenever you are unsure a measure or dimension exists rather
+   than guessing.
 7. **`rh_create_api_key`** (write) mints a server-to-server feedback ingest key
    for the caller's org and returns the plaintext secret once.
 8. **`rh_list_api_keys`** (read) lists the org's feedback ingest keys, newest
@@ -79,7 +93,8 @@ the authority: it can carry tools this page does not describe yet.
    `groupBy` splits it by `app`, `platform` or `source`.
 10. **`rh_churn_other`** (read) lists free-text "Other" answers, newest first,
     with search, a platform filter and `uncategorizedOnly`.
-11. **`rh_churn_survey`** (read) returns an app's churn survey config.
+11. **`rh_churn_survey`** (read) returns the churn survey config. All apps of a
+    project share one survey, so the `appId` of any of them will do.
 12. **`rh_churn_survey_upsert`** (write) edits it: options (permanent keys,
     removing one archives it), Other, shuffle, trigger, sample rate,
     translations and store-reason mappings.
@@ -154,20 +169,21 @@ authenticates with a server-to-server API key shaped `rh_live_…` (or `rh_test_
 for test writes), sent as `Authorization: Bearer rh_live_…` to the feedback API.
 
 - **`rh_create_api_key`** mints one. Arguments: `name` (required label),
-  `mode` (`live` default, or `test`), `appId` (optional), and `scopes`
-  (default `["feedback:write"]`; add `"churn:write"` for a backend that posts
-  churn survey answers to `/api/v1/churn/responses`). Omit `appId` for
-  an **org-wide key**, which resolves the target app per write from the posted
+  `mode` (`live` default, or `test`), `projectId` or `appId` (optional), and
+  `scopes` (default `["feedback:write"]`; add `"churn:write"` for a backend that
+  posts churn survey answers to `/api/v1/churn/responses`). Omit both IDs for an
+  **org-wide key**, which resolves the target app per write from the posted
   bundle id, so a single key can serve every app in the org. That org-wide key
   is the right choice for "route all my apps' feedback forms into RevenueHog".
-  Pass an `appId` only to bind a key to one app.
+  Pass a `projectId` only to bind a key to one project with all of its apps, or
+  an `appId` to bind it to one app.
 - The secret comes back under `secret` and is shown **exactly once**. Surface it
   to the user verbatim, tell them to store it now, and never claim you can fetch
   it again. Only the key's 16-char prefix is retained afterward.
-- **`rh_list_api_keys`** shows what already exists (prefix, mode, appId, scopes,
-  created / last-used / revoked times). Check it before minting a duplicate. To
-  revoke a key, use the dashboard at Settings, then Connections; the MCP does
-  not revoke.
+- **`rh_list_api_keys`** shows what already exists (prefix, mode, projectId, appId,
+  scopes, created / last-used / revoked times). Check it before minting a
+  duplicate. To revoke a key, use the dashboard at Settings, then API keys; the
+  MCP does not revoke.
 
 ```json
 rh_create_api_key {
@@ -189,15 +205,16 @@ period. The composition is always the same:
 - **`measures`** (required): one or more measure ids from the vocabulary below
   (`rh_meta schema` is the live list). Everything returned is a measure value.
 - **`dimension`** (optional): one field to break the measures down by. Omit it
-  for a single total row; include it for one row per value (per app, per
-  country, per campaign). Only one dimension per query.
+  for a single total row; include it for one row per value (per project, per
+  app, per country, per campaign). Only one dimension per query.
 - **`timeRange`**: one of `7d`, `30d`, `90d`, `mtd`, `qtd`, `ytd`, `all`. Or
   give explicit `from` and `to` dates. Always know which window you asked for,
   because you must report it.
 - **`filters`**: narrow the rows, for example to one app or one country. Each
   clause is `{ "field": <dimension>, "op": "eq" | "ne" | "in" | "gte" | "lte" |
   "contains", "value": <string, number, or array for "in"> }`; clauses are
-  ANDed. Filtering on `app` also scopes every measure to those apps.
+  ANDed. Filtering on `app` also scopes every measure to those apps, and
+  filtering on `project` to all apps of those projects.
 - **`compareTo: "prior_period"`**: adds the previous equal-length window and the
   delta, which is what answers "is it up or down" and "why did it change".
 - **`orderBy`** and **`limit`**: rank and cap a broken-down result, with
@@ -287,7 +304,8 @@ rh_query {
 
 **How many people use my app?** Total users, new users and monthly actives,
 one row per app. `users` is everyone who has ever opened the app; `mau` is who
-opened it in the last 30 days:
+opened it in the last 30 days. For a product with several apps, break down by
+`project` instead, which counts somebody who uses two of them once:
 
 ```json
 rh_query {
@@ -629,6 +647,8 @@ If you need the exact definition of any of these (for example how `roas` or
 Not every measure splits every way. What each measure supports:
 
 - `app`: every measure.
+- `project`: every measure, for all apps of the project together. Averages and
+  shares are worked out over all of them, not averaged from the rows by app.
 - `platform` (`ios`, `android`, `web`): the revenue measures, the
   subscription levels (`mrr`, `arr`, `activeSubs`, `trials`, `arpu`, `arppu`),
   `newCustomers`, `renewalRate`, and every user measure. It also works as a
@@ -658,8 +678,9 @@ Not every measure splits every way. What each measure supports:
 
 Asking for an unsupported split returns an error naming the allowed
 dimensions, so split the query when measures disagree. `rh_meta schema` lists
-`dimensions` and `supportsSeries` per measure; check it when unsure. Use `app`
-first when a portfolio question does not say which app.
+`dimensions` and `supportsSeries` per measure; check it when unsure. Use `project`
+first when a portfolio question does not say which product, and `app` to compare
+its stores.
 
 ## Guardrails
 
@@ -677,7 +698,10 @@ first when a portfolio question does not say which app.
   days before active-day history began); sandbox users are excluded unless you
   filter or group by `environment`; `dau` is an average over complete days,
   while `wau` and `mau` are rolling 7 and 30 day counts as of the window's last
-  day; and org totals add apps up, so one person in two apps counts twice.
+  day; and somebody who uses several apps of one project with the same user ID
+  counts once in the project and in every total, and once in each of those apps,
+  so rows by app can add up to more than the total. In two projects they are two
+  users.
   `rh_meta freshness` reports how many apps are instrumented and the date
   active-day history starts. Do not treat these as the same population as the App Store
   measures: `sessions` covers only people who opted in to share analytics with
