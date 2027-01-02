@@ -23,7 +23,7 @@ The SDK adds what the server cannot know:
   so the offer and its order can change, or be A/B tested, without an app
   update. Part of every integration of an app that has a paywall.
 - optional extras the app opts into: funnel events, a churn survey, in-app
-  feedback and Apple Ads attribution.
+  feedback, messages between people and the team, and Apple Ads attribution.
 
 The SDK is the source of truth for its own API. Before writing code, read the
 README for the platform you are integrating (`swift/README.md`,
@@ -463,7 +463,7 @@ conservative answer is **linked**:
 | `track` events, `setAttributes` with in-app choices, automatic events (on by default from 0.11.0) | Product Interaction (`NSPrivacyCollectedDataTypeProductInteraction`) | Analytics |
 | The automatic group `stability` (off by default, from 0.12.0) | Crash Data (`NSPrivacyCollectedDataTypeCrashData`) | Analytics |
 | The automatic group `launchTime` (off by default, from 0.12.0) | Performance Data (`NSPrivacyCollectedDataTypePerformanceData`) | Analytics |
-| `sendFeedback` | Customer Support (`NSPrivacyCollectedDataTypeCustomerSupport`) | App Functionality |
+| `sendFeedback`, Messages | Customer Support (`NSPrivacyCollectedDataTypeCustomerSupport`) | App Functionality |
 | Churn survey (answers and "Other" text) | Other User Content (`NSPrivacyCollectedDataTypeOtherUserContent`) | Analytics |
 | Apple Ads attribution on (the Swift default) | Advertising Data (`NSPrivacyCollectedDataTypeAdvertisingData`) | Analytics |
 | `configure` on SDK 0.8.0 and later (device and app context on the daily open) | Other Data Types (`NSPrivacyCollectedDataTypeOtherDataTypes`) | Analytics |
@@ -492,11 +492,11 @@ Also:
   first version that ships the SDK goes to review, so publish them before
   or with that submission.
 - The privacy policy should name RevenueHog as the service that receives
-  purchase records and, when wired, events and feedback. If the app calls
+  purchase records and, when wired, events, feedback and messages. If the app calls
   `startWithoutTracking()`, it should also say that such an install is
   counted once, without an ID.
-- A feedback form with no reply channel should ask for no contact details
-  and tell people to leave personal details out of the message.
+- A feedback form without the Messages screen has no reply channel. It should ask for
+  no contact details and tell people to leave personal details out of the message.
 
 ## The paywall asks RevenueHog for its products
 
@@ -715,6 +715,43 @@ The SDK adds OS version, device model, locale and app version to
 `metadata`; say so on the form. Put the form somewhere permanent (Settings),
 not behind a purchase. Read feedback in the dashboard or with the
 RevenueHog MCP's `rh_feedback`.
+
+**Messages (`presentMessages`, 0.16.0 and later).** A ready-made screen where
+people write to the team and read the answers. When the user wants feedback and
+the app has no form yet, offer this first: it needs one line, and people get an
+answer.
+
+```swift
+Button("Help") { RevenueHog.presentMessages() }   // iOS and macOS
+    .revenueHogUnreadBadge()
+```
+
+```kotlin
+helpButton.setOnClickListener { RevenueHog.presentMessages(this) }
+helpButton.revenueHogUnreadBadge()
+```
+
+```tsx
+<MessagesHost />   // once, near the root of the app
+<Button title="Help" onPress={() => RevenueHog.presentMessages()} />
+```
+
+`MessagesView` is the same screen for the app's own navigation. Before you add it:
+
+- **Ask whether the app is made for children.** If it is, leave it out.
+- **The owner switches it on** in the dashboard: the app's (or project's)
+  **Settings** tab, **SDK data**, **Messages**. Until then the screen says that new
+  messages are off. Replying needs RevenueHog Pro, reading does not.
+- **Call `reset()` when somebody signs out.** The key that opens a person's
+  messages belongs to the person who is signed in.
+- **Pass a `userHash` with `identify` if the app has a server.** With it, people find
+  their messages on every device, and the team sees them as verified.
+- `greeting`, `note` and `title` are shown as written. Translate them like the
+  rest of the app, and don't promise a time for answers that the user has not
+  given you.
+- **Privacy:** the App Store answer is Customer Support, linked, App Functionality. In
+  Google's Data safety form it is "Other in-app messages". The privacy policy
+  says that messages and answers are kept, and that RevenueHog stores them.
 
 ## Raw HTTP (unattested path: when the app cannot use an SDK)
 
