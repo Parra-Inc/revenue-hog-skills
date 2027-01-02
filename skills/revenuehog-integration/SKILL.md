@@ -260,6 +260,21 @@ Once the package is added:
    - `logLevel`: `.info` or `.debug` in DEBUG helps the first run; the
      default `.warn` is right for release.
 
+   **Somebody who must not be tracked** (a child under 13, or a person who
+   said no): from 0.15.0 on, call `RevenueHog.startWithoutTracking()` in
+   place of `configure()`, at every launch. Kotlin:
+   `RevenueHog.startWithoutTracking(context)`. The SDK then makes no user and
+   no install ID and records nothing. Once per install it sends the bundle ID
+   and the platform, so that the app's SDK page can count installs that are
+   not tracked; the request carries no ID and no reason. Called while the SDK
+   runs, it stops, drops what it had not sent and erases its IDs from the
+   device. What the server knows from before stays. Every other call does
+   nothing from then on, except that on iOS `purchase` and `restorePurchases`
+   still buy and restore. `configure()` starts tracking again, with a new
+   install ID. When the answer is not known yet at launch, call neither until
+   it is, and never send the age or the reason in an event or an attribute.
+   Before 0.15.0, don't call `configure()` at all for such a person.
+
    Wire `identify(userId:)` at login and `reset()` at logout only when the
    app has accounts (see the anonymous-then-login pattern below). Then check
    whether people have an ID in this app before they sign in: an anonymous
@@ -477,7 +492,9 @@ Also:
   first version that ships the SDK goes to review, so publish them before
   or with that submission.
 - The privacy policy should name RevenueHog as the service that receives
-  purchase records and, when wired, events and feedback.
+  purchase records and, when wired, events and feedback. If the app calls
+  `startWithoutTracking()`, it should also say that such an install is
+  counted once, without an ID.
 - A feedback form with no reply channel should ask for no contact details
   and tell people to leave personal details out of the message.
 
