@@ -7,17 +7,18 @@ model: opus
 
 # Read your RevenueHog data over the MCP
 
-RevenueHog exposes a read-only MCP that answers questions about an
+RevenueHog has an MCP server that answers questions about an
 organization's app business: revenue, subscriptions, users and usage,
 attribution, paywall experiments, reviews, and Apple payouts. This skill teaches an
 assistant to use it well: pick the smallest query that answers the question,
 state the window, and never assert a number without knowing how fresh it is.
 
-The analytics tools are READ-ONLY and scoped to exactly one organization. They
-cannot change anything, and can only see the apps connected to the org the
-caller is signed in to. All money figures are USD. The one write surface is API
-key management (`rh_create_api_key`): it mints a feedback ingest credential for
-the caller's own org, and is covered under "Managing feedback API keys" below.
+The tools that answer questions are read-only, and every tool is scoped to
+exactly one organization: it only sees the apps connected to the org the caller
+is signed in to. All money figures are USD. Other tools of the same server
+change something, such as links, promo codes, the churn survey, API keys or the
+products of a paywall. Call one only when the user asks for that change. Creating
+an API key is covered under "Managing feedback API keys" below.
 
 ## Endpoint and auth
 
@@ -74,6 +75,8 @@ the authority: it can carry tools this page does not describe yet.
 4. **`rh_experiment_results`** lists paywall A/B experiments, or returns one
    experiment's per-variant results with lift and a Wilson-interval
    significance verdict.
+   **`rh_paywall`** lists what each app's paywall offers outside of a test: the
+   products of every entitlement, in order.
 5. **`rh_payouts`** lists Apple fiscal periods with their expected payment dates
    and amounts, plus per-app payout lines.
 6. **`rh_meta`** describes the layer itself. Topic `schema` returns the live
@@ -709,13 +712,13 @@ its stores.
 - **Always state the window and the currency.** Every answer names the window it
   covers ("last 30 days", "quarter to date") and notes that money is USD. A bare
   number with no window is not an answer.
-- **Analytics is read-only; only API-key creation writes.** The analytics tools
-  cannot change anything, and you only see the connected organization's apps. If
-  a user asks for a different org's data, they switch orgs at the connector, not
-  ask you. The writes are `rh_create_api_key`, which mints an ingest key for
-  the caller's own org (treat the secret it returns as shown-once), and the
-  churn survey writes `rh_churn_survey_upsert` and `rh_churn_other_categorize`,
-  which change settings only when the user asks for it.
+- **A question never needs a write.** The tools that answer questions cannot
+  change anything, and you only see the connected organization's apps. If a user
+  asks for a different org's data, they switch orgs at the connector, not ask
+  you. Everything that writes is only for when the user asks for that change:
+  `rh_create_api_key` (treat the secret it returns as shown-once),
+  `rh_churn_survey_upsert`, `rh_churn_other_categorize`, `rh_paywall_upsert`,
+  and the tools for links, campaigns, promo codes and retention messages.
 - **Prefer the smallest query.** One total row beats a full breakdown; a ranked
   `limit` beats pulling every row; name only the measures the question needs.
   Add `compareTo: "prior_period"` only when the question is about change.

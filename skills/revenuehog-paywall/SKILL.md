@@ -65,18 +65,41 @@ One entitlement per *offer set*, not per paywall. If onboarding and the
 settings upsell sell the same thing, they share `pro` and can be tested
 together. If a feature-gate sheet sells a different tier, that is its own key.
 
-Names are short lowercase identifiers: `pro`, `plus`, `credits`. Confirm the
-keys with the user; the key is what the dashboard shows forever after.
+Names are short lowercase identifiers: `pro`, `plus`, `credits`. Look first at
+what exists (`rh_paywall` of the RevenueHog MCP, or
+`scripts/rh.sh get "/api/mobile/paywall?appId=$APP"`) and use a key that is
+there. Otherwise take the name the code already has for the tier, and confirm a
+new one with the user: it can't be changed later.
 
 ## Step 3: register the current lists as defaults
 
 Before changing any code, put the app's **existing** ids into RevenueHog as
 that entitlement's defaults, in the order the app renders them today. Then the
 first fetch returns exactly what the app already shows, and the rewire is a
-provable no-op:
+provable no-op.
+
+**Take the order from what the screen draws, not from the constant.** A paywall
+often has annual on top while `allProductIDs` starts with monthly. Read the view,
+or open the paywall and look.
+
+With the RevenueHog MCP connected:
+
+```
+rh_paywall_upsert {
+  "app": "<bundle ID>", "entitlement": "pro",
+  "products": [{ "productId": "app_pro_annual" }, { "productId": "app_pro_monthly" }]
+}
+```
+
+It takes the `kind` from the store's catalog and asks for it when the catalog
+doesn't know a product. A list that exists is live in the app: it is replaced
+only with `confirm: true`, after the user has seen both. iOS and Android are two
+apps with their own lists, and the same bundle ID means the iOS app, so pass the
+app's ID for Android.
+
+Without the MCP, use the experiments skill's helper:
 
 ```sh
-# via the experiments skill's helper
 scripts/rh.sh put /api/mobile/paywall '{
   "appId": "'$APP'", "op": "upsertEntitlement", "key": "pro",
   "skus": [{"productId": "app_pro_annual",  "kind": "subscription"},
@@ -136,6 +159,19 @@ the SDK at all, and then read the rules in [[revenuehog-integration]] first.
 
 ## The rules that make or break it
 
+- **Hold the plans' places until the answer is there.** It can take up to 2.5
+  seconds. Drawing the fallback first and the answer second makes plans change
+  places under somebody's finger. Show placeholders of the same size, load
+  prices at the same time, and keep the buy button waiting.
+- **Plans with a design of their own are matched by ID.** When the code has one
+  tile for annual and one for monthly, map each returned ID to its tile, in the
+  returned order. Leave out an ID this version can't draw, drop repeats, and
+  use the fallback when none is left. Check what else assumes that all plans are
+  there: the one selected at first, a "best value" badge that compares two
+  plans, a text that names the annual price.
+- **The app's own off switches still count.** An app that turns RevenueHog off
+  for children, in UI tests or for screenshots shows its built-in list there,
+  without asking.
 - **Every call site keeps a compiled-in fallback list**, and it must be the
   real current ids, not a placeholder. The paywall is the money path; an empty
   response, a timeout, or a user in an airport lounge must still see something

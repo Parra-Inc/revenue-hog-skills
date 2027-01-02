@@ -1,12 +1,12 @@
 # RevenueHog skills
 
 A Claude Code plugin for [RevenueHog](https://revenuehog.dev). It bundles
-four skills, a connector to the read-only RevenueHog MCP and a small
+four skills, a connector to the RevenueHog MCP and a small
 SessionStart hook.
 
 | Skill | What it does |
 |---|---|
-| `revenuehog-integration` | Adds a RevenueHog SDK to an iOS, React Native or Android app: identify, purchase attribution, events, the churn survey, in-app feedback and server-driven paywall products. Start here for an app that has never talked to RevenueHog. |
+| `revenuehog-integration` | Adds a RevenueHog SDK to an iOS, React Native or Android app: identify, purchase attribution, paywall products that come from RevenueHog instead of the code, events, the churn survey and in-app feedback. Start here for an app that has never talked to RevenueHog. |
 | `revenuehog-paywall` | Finds every place an existing app presents a paywall and moves its hardcoded product lists to products set in the dashboard. |
 | `revenuehog-experiments` | Signs a terminal in to the dashboard with a device-flow login and runs paywall A/B tests: variants, weights, start, pause, results and conclude. |
 | `revenuehog-insights` | Answers questions about revenue, subscriptions, users and usage (DAU, WAU, MAU), attribution, experiments, reviews, feedback and Apple payouts through the RevenueHog MCP. |
@@ -42,10 +42,12 @@ To update an existing install:
 ## What else the plugin installs
 
 **MCP connector.** The plugin registers the RevenueHog MCP at
-`https://revenuehog.dev/api/mcp`, which `revenuehog-insights` queries.
-Sign in with OAuth, or use a `rh_mcp_...` personal access token from
-Settings, then MCP tokens in the dashboard. Every tool it exposes is
-read-only and scoped to one organization.
+`https://revenuehog.dev/api/mcp`. `revenuehog-insights` queries it, and the
+integration and paywall skills save a paywall's products with it. Sign in with
+OAuth, or use a `rh_mcp_...` personal access token from Settings, then MCP
+tokens in the dashboard. It works in one workspace. About half of its tools can
+change something when you ask, such as links, promo codes or the products of a
+paywall. None of them changes revenue data.
 
 **SessionStart hook.** When a session opens in a project that has in-app
 purchase code (StoreKit, react-native-iap or Play Billing) but no RevenueHog

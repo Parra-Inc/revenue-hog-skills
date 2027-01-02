@@ -1,6 +1,6 @@
 ---
 name: revenuehog-integration
-description: 'Wire the RevenueHog client integration into an iOS, React Native or Android app: identify + attribute + signpost events + churn survey + in-app feedback + server-driven paywall SKUs against the live /api/sdk/v1 endpoints, so purchases link to your own user IDs, onboarding steps feed the funnel, and the paywall offer set is dashboard-editable and A/B testable. Also covers the privacy manifest, App Store privacy answers and privacy policy the SDK requires. Keyless: no API key exists; installs verify themselves with App Attest on iOS and Play Integrity on Android. Use when the user says "/revenuehog-integration", "add RevenueHog to this app", "integrate RevenueHog", "wire up RevenueHog attribution", "link purchases to my users", "instrument onboarding steps", "add a churn survey", "add in-app feedback", "make my paywall products server-driven", or has just created an app and wants revenue attribution set up.'
+description: 'Wire the RevenueHog client integration into an iOS, React Native or Android app: identify + attribute + server-driven paywall products + signpost events + churn survey + in-app feedback against the live /api/sdk/v1 endpoints, so purchases link to your own user IDs, the products a paywall offers come from RevenueHog and not from the code, and onboarding steps feed the funnel. Always looks for hardcoded product IDs and moves them to the paywall API. Also covers the privacy manifest, App Store privacy answers and privacy policy the SDK requires. Keyless: no API key exists; installs verify themselves with App Attest on iOS and Play Integrity on Android. Use when the user says "/revenuehog-integration", "add RevenueHog to this app", "integrate RevenueHog", "wire up RevenueHog attribution", "link purchases to my users", "instrument onboarding steps", "add a churn survey", "add in-app feedback", "make my paywall products server-driven", or has just created an app and wants revenue attribution set up.'
 user_invocable: true
 model: opus
 ---
@@ -19,8 +19,11 @@ The SDK adds what the server cannot know:
   user ID (or a per-install anonymous ID), device, locale and whatever
   attributes you attach.
 - **every user, not only payers:** one open ping per device per UTC day.
+- **which products the paywall offers.** The app asks RevenueHog for the list,
+  so the offer and its order can change, or be A/B tested, without an app
+  update. Part of every integration of an app that has a paywall.
 - optional extras the app opts into: funnel events, a churn survey, in-app
-  feedback, Apple Ads attribution and dashboard-driven paywall products.
+  feedback and Apple Ads attribution.
 
 The SDK is the source of truth for its own API. Before writing code, read the
 README for the platform you are integrating (`swift/README.md`,
@@ -71,16 +74,23 @@ Do not ask the user for a key; none exists. Auth works two ways:
    `react-native-iap`'s `purchaseUpdatedListener`, Play Billing's
    `PurchasesUpdatedListener`, or whatever wrapper the app already uses. Do not
    introduce a purchase library; attach to the one that is there.
-3. **Find where the app creates launch-time objects** (an `AppDelegate`, the
+3. **Find the product IDs in the code**, and every paywall that shows them.
+   Search for the IDs themselves and for the calls that load them
+   (`Product.products(for:)`, `getSubscriptions`, `fetchProducts`,
+   `queryProductDetailsAsync`). Note the order each paywall **draws** them in,
+   which is often not the order of the constant. These lists move to
+   RevenueHog, see "The paywall asks RevenueHog for its products". An app
+   without purchases has nothing to do here: say so and go on.
+4. **Find where the app creates launch-time objects** (an `AppDelegate`, the
    `App` init, a dependencies container) and follow that convention for
    `configure`.
-4. **Read the project's own rules** (CLAUDE.md, AGENTS.md, contribution docs).
+5. **Read the project's own rules** (CLAUDE.md, AGENTS.md, contribution docs).
    Some projects forbid third-party SDKs or have privacy or release-note
    rules; surface a conflict to the user before adding the package.
-5. **Ask which extras the user wants**, if they did not say: the core
-   (configure, entitlement, attribution) is always right, but events, the
-   churn survey, feedback, Apple Ads attribution and server-driven paywall
-   products each change what the app collects and what its privacy answers
+6. **Ask which extras the user wants**, if they did not say. The core
+   (configure, the App Attest entitlement, attribution and the paywall's
+   products) is always right. Events, the churn survey, feedback and Apple Ads
+   attribution each change what the app collects and what its privacy answers
    must say.
 
 ## Installing the SDKs
@@ -471,6 +481,48 @@ Also:
 - A feedback form with no reply channel should ask for no contact details
   and tell people to leave personal details out of the message.
 
+## The paywall asks RevenueHog for its products
+
+Do this for every app that sells something, without being asked. Product IDs
+that only live in the code need an app update for every change of the offer and
+can't be tested. Leave it out only when the user says so, or when RevenueCat,
+Superwall or Adapty already decides what the paywall offers: then say that one
+of them has to own each entitlement, and let the user choose.
+
+1. **See what is there.** With the RevenueHog MCP connected, call `rh_paywall`
+   with the bundle ID. It answers with the app's entitlements, their products in
+   order, and the catalog its store knows. An entitlement that exists is the one
+   to ask for: never make a second one for the same offer.
+2. **Save the list the app shows today** when there is none:
+   `rh_paywall_upsert` with a short lowercase `entitlement`, such as `pro`, and
+   the products in the order the paywall draws them. That changes nothing for
+   anyone. The name can't be changed later, so use the one the code already has
+   for this tier. A list that exists already is live: show both to the user and
+   ask before you replace it (`confirm: true`). iOS and Android are two apps in
+   RevenueHog, each with its own list.
+   Without the MCP, use [[revenuehog-experiments]] (`scripts/rh.sh`), or give
+   the user the list to enter on the app's **Paywall** tab at
+   app.revenuehog.dev. Wire the code in any case: until the list exists, the
+   app shows its fallback.
+3. **Ask for it where the paywall opens**, with the old IDs as the fallback:
+
+   ```swift
+   let paywall = await RevenueHog.paywall(
+       for: "pro",
+       fallback: ["app_pro_annual", "app_pro_monthly"]   // the IDs from the code
+   )
+   let products = try await paywall.products()           // loaded, in the right order
+   // once they are on screen:
+   RevenueHog.paywallShown(paywall, rendered: products.map(\.id))
+   ```
+
+   React Native: `await RevenueHog.paywall('pro', [...])`. Kotlin:
+   `RevenueHog.paywall("pro", listOf(...)) { paywall -> ... }`.
+
+An app with one simple paywall is done with this. For several paywalls, plans
+with a design of their own, or an app that is live, follow
+[[revenuehog-paywall]]: it has the search, the rules and the checks.
+
 ## Optional Swift SDK features
 
 Wire these when the user wants them. Every call below is fire-and-forget or
@@ -647,11 +699,6 @@ The SDK adds OS version, device model, locale and app version to
 not behind a purchase. Read feedback in the dashboard or with the
 RevenueHog MCP's `rh_feedback`.
 
-**Server-driven paywall products (`paywall`, `paywallShown`).** Only worth
-it when the paywall offers more than one product or the user wants to A/B
-test the offer set. Use the `revenuehog-paywall` skill to audit and move an
-existing paywall; the contract is summarized further down.
-
 ## Raw HTTP (unattested path: when the app cannot use an SDK)
 
 Write the calls directly. Say plainly in your summary that this data will
@@ -765,17 +812,15 @@ stage between downloads and trials with per-step drop-off, and, for users
 the app also identifies and attributes, conversion segmented by each step's
 `value`.
 
-## Server-driven paywall SKUs (optional)
+## Server-driven paywall products over HTTP
 
 `POST /api/sdk/v1/paywall` answers which products the paywall for an
 entitlement should offer, as an ORDERED SKU list, so the offer set is
 editable (and A/B testable) from the RevenueHog dashboard without an app
 update. The app keeps its own paywall UI; StoreKit stays the price
 authority; `Transaction.currentEntitlements` stays the app's own decision
-about WHETHER to show a paywall. Wire it only when the user asks for
-server-driven or A/B-tested paywall products. In Swift, use
-`await RevenueHog.paywall(for:fallback:)` and `paywall.products()`, which
-implement every rule below.
+about WHETHER to show a paywall. The SDKs' `paywall` call implements every
+rule below; this section is for an app that can't use one.
 
 ```json
 {
@@ -908,6 +953,12 @@ A request that succeeds logs nothing, so silence after enrollment is good.
 Simulators, emulators and Android debug builds always run unattested: check
 Android with a build from a Google Play testing track.
 
+Open every paywall you changed: the same products in the same order as before.
+Then once more in airplane mode, where the fallback has to show. With the MCP,
+`rh_paywall` has to list the entitlement name that the code asks for, letter by
+letter: a wrong name is answered with an empty list, and the app then shows its
+fallback without an error.
+
 Then have the user open the RevenueHog dashboard → Users (or query it
 with the RevenueHog MCP, `rh_query`). A customer that came through
 attribution shows their real user id (or the anonymous id) and reads
@@ -926,7 +977,9 @@ check it character by character.
 ## Summarize for the user
 
 End with what was wired, what was deliberately left off (and why), the
-privacy answers that changed and whether they are published, any dashboard
-setup still needed (a churn survey to configure, a paywall to define), and
-that customers read unverified on simulators, emulators and Android debug
-builds by design.
+privacy answers that changed and whether they are published, and that customers
+read unverified on simulators, emulators and Android debug builds by design.
+For the paywall, name each entitlement, its products in order, whether the list
+is saved in RevenueHog, and where to change it (the app's **Paywall** tab). Say
+what setup is still needed there, such as a churn survey or a list that could
+not be saved.
